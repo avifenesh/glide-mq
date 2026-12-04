@@ -4,13 +4,13 @@
  * Run: npx vitest run tests/ai-metadata.test.ts
  */
 import { describe, it, expect, vi, beforeEach, beforeAll, afterAll } from 'vitest';
-import { Batch, ClusterBatch } from '@glidemq/speedkey';
+import { Batch, ClusterBatch } from '@avifen/speedkey';
 import { Job } from '../src/job';
 import { buildKeys } from '../src/utils';
 import { TestQueue } from '../src/testing';
 import type { JobUsage } from '../src/types';
 
-vi.mock('@glidemq/speedkey');
+vi.mock('@avifen/speedkey');
 
 // ---- Unit tests (mocked client) ----
 

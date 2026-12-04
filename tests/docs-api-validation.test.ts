@@ -75,26 +75,28 @@ describe('Documentation examples', () => {
         const snippet = match[1];
 
         const imports = [...snippet.matchAll(IMPORT_REGEX)];
-        const hasGlideImport = imports.some((m) => m[2] === 'glide-mq' || m[2] === 'glide-mq/testing');
-        const hasNonGlideImport = imports.some((m) => m[2] !== 'glide-mq' && m[2] !== 'glide-mq/testing');
+        const hasGlideImport = imports.some((m) => m[2] === '@avifen/glide-mq' || m[2] === '@avifen/glide-mq/testing');
+        const hasNonGlideImport = imports.some(
+          (m) => m[2] !== '@avifen/glide-mq' && m[2] !== '@avifen/glide-mq/testing',
+        );
 
         for (const importMatch of imports) {
           const clause = importMatch[1];
           const moduleName = importMatch[2];
           const importedNames = extractNamedImports(clause);
 
-          if (moduleName === 'glide-mq') {
+          if (moduleName === '@avifen/glide-mq') {
             for (const name of importedNames) {
               if (!rootExports.has(name)) {
-                errors.push(`${fileLabel}#${blockIndex}: '${name}' is not exported by glide-mq`);
+                errors.push(`${fileLabel}#${blockIndex}: '${name}' is not exported by @avifen/glide-mq`);
               }
             }
           }
 
-          if (moduleName === 'glide-mq/testing') {
+          if (moduleName === '@avifen/glide-mq/testing') {
             for (const name of importedNames) {
               if (!testingExports.has(name)) {
-                errors.push(`${fileLabel}#${blockIndex}: '${name}' is not exported by glide-mq/testing`);
+                errors.push(`${fileLabel}#${blockIndex}: '${name}' is not exported by @avifen/glide-mq/testing`);
               }
             }
           }

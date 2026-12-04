@@ -67,7 +67,7 @@ async function runPhase(
 
 async function isValkeyAvailable(host: string, port: number): Promise<boolean> {
   try {
-    const { GlideClient } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+    const { GlideClient } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
     const client = await GlideClient.createClient({
       addresses: [{ host, port }],
       requestTimeout: 2000,

@@ -16,7 +16,7 @@
 import { describe } from 'vitest';
 
 const { GlideClient, GlideClusterClient, ClusterScanCursor } =
-  require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+  require('@avifen/speedkey') as typeof import('@avifen/speedkey');
 const { buildKeys, keyPrefix } = require('../../dist/utils') as typeof import('../../src/utils');
 const { ensureFunctionLibrary } = require('../../dist/connection') as typeof import('../../src/connection');
 const { LIBRARY_SOURCE } = require('../../dist/functions/index') as typeof import('../../src/functions/index');

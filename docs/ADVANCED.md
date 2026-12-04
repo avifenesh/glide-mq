@@ -44,7 +44,7 @@ const events = new QueueEvents('jobs', { connection }); // 1 connection
 ### Shared client (opt-in)
 
 ```typescript
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 
 const client = await GlideClient.createClient({ addresses: [{ host: 'localhost' }] });
 const connection = { addresses: [{ host: 'localhost' }] };
@@ -118,8 +118,8 @@ client.close(); // now safe - no components using it
 `Producer` also supports external client injection. When `opts.client` is provided the Producer borrows the connection without taking ownership — `close()` will not destroy it. This is the recommended pattern for serverless environments where the connection lifecycle must align with the request lifecycle:
 
 ```typescript
-import { GlideClient } from '@glidemq/speedkey';
-import { Producer } from 'glide-mq';
+import { GlideClient } from '@avifen/speedkey';
+import { Producer } from '@avifen/glide-mq';
 
 export async function handler(event) {
   const client = await GlideClient.createClient({ addresses: [{ host: process.env.VALKEY_HOST }] });
@@ -356,7 +356,7 @@ By default, glide-mq uses `JSON.stringify` / `JSON.parse` for job data, return v
 ### The `Serializer` interface
 
 ```typescript
-import type { Serializer } from 'glide-mq';
+import type { Serializer } from '@avifen/glide-mq';
 
 interface Serializer {
   /** Serialize a value to a string for storage in Valkey. */
@@ -371,7 +371,7 @@ Both methods must be synchronous. If `serialize` throws, the job is treated as a
 ### Example: MessagePack serializer
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 import { encode, decode } from '@msgpack/msgpack';
 
 const msgpackSerializer: Serializer = {
@@ -407,7 +407,7 @@ The same serializer must be configured on every Queue, Worker, and FlowProducer 
 The built-in JSON serializer is exported for use in conditional logic or testing:
 
 ```typescript
-import { JSON_SERIALIZER } from 'glide-mq';
+import { JSON_SERIALIZER } from '@avifen/glide-mq';
 
 const serializer = process.env.USE_MSGPACK === '1' ? msgpackSerializer : JSON_SERIALIZER;
 

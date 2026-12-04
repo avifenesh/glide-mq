@@ -3,7 +3,7 @@
 ## Constructor
 
 ```typescript
-import { Worker } from 'glide-mq';
+import { Worker } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'tasks',              // queue name
@@ -41,7 +41,7 @@ const worker = new Worker(
 ## Batch Processing
 
 ```typescript
-import { Worker, BatchError } from 'glide-mq';
+import { Worker, BatchError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'bulk-insert',
@@ -231,7 +231,7 @@ Set via `queue.add('inference', data, { fallbacks: [...], attempts: 4 })`.
 ## Skipping Retries
 
 ```typescript
-import { UnrecoverableError } from 'glide-mq';
+import { UnrecoverableError } from '@avifen/glide-mq';
 
 // Option 1: UnrecoverableError - skips all remaining retries
 throw new UnrecoverableError('bad input');
@@ -264,7 +264,7 @@ const worker = new Worker(
 ## Graceful Shutdown
 
 ```typescript
-import { gracefulShutdown } from 'glide-mq';
+import { gracefulShutdown } from '@avifen/glide-mq';
 // Returns a handle that auto-registers SIGTERM/SIGINT handlers.
 // await blocks until a signal fires. For manual shutdown: handle.shutdown()
 const handle = gracefulShutdown([queue, worker, events]);

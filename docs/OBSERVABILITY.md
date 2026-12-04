@@ -6,7 +6,7 @@
 - [Job Counts and Metrics](#job-counts-and-metrics)
 - [OpenTelemetry Integration](#opentelemetry-integration)
 - [AI Usage Telemetry](#ai-usage-telemetry)
-- [`@glidemq/dashboard`](#glidemqdashboard)
+- [`@avifen/glidemq-dashboard`](#avifenglidemq-dashboard)
 
 ---
 
@@ -15,7 +15,7 @@
 Append log lines from inside a processor using `job.log()`, then fetch them from any Queue instance.
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 // Inside the processor
 const worker = new Worker(
@@ -120,7 +120,7 @@ npm install @opentelemetry/api
 Initialise your tracer provider before creating any Queue or Worker instances (standard OTel setup), then use glide-mq normally:
 
 ```typescript
-import { Queue } from 'glide-mq';
+import { Queue } from '@avifen/glide-mq';
 
 const queue = new Queue('tasks', { connection });
 await queue.add('my-job', data);
@@ -134,7 +134,7 @@ await queue.add('my-job', data);
 If you need to use a specific tracer instance instead of the global one:
 
 ```typescript
-import { setTracer, isTracingEnabled } from 'glide-mq';
+import { setTracer, isTracingEnabled } from '@avifen/glide-mq';
 import { trace } from '@opentelemetry/api';
 
 const myTracer = trace.getTracer('my-service', '1.0.0');
@@ -223,9 +223,9 @@ These endpoints require the proxy to be created with `connection`, because they 
 
 ---
 
-## `@glidemq/dashboard`
+## `@avifen/glidemq-dashboard`
 
-The [`@glidemq/dashboard`](https://github.com/avifenesh/glidemq-dashboard) package provides a web UI for inspecting queues in real time.
+The [`@avifen/glidemq-dashboard`](https://github.com/avifenesh/glidemq-dashboard) package provides a web UI for inspecting queues in real time.
 
 ### Quick start — built-in demo server
 
@@ -266,7 +266,7 @@ es.onmessage = ({ data }) => {
 
 ```typescript
 import express from 'express';
-import { Queue } from 'glide-mq';
+import { Queue } from '@avifen/glide-mq';
 
 const app = express();
 app.use(express.json());

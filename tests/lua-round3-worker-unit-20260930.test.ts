@@ -5,11 +5,11 @@
  * Run: npx vitest run tests/lua-round3-worker-unit-20260930.test.ts
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import { Worker } from '../src/worker';
 import { LIBRARY_VERSION } from '../src/functions/index';
 
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = { createClient: vi.fn() };
   class MockGlideClusterClient {
     static createClient = vi.fn();

@@ -5,7 +5,7 @@
 No EventEmitter, no Job instances, no state tracking. Same FCALL functions as Queue.
 
 ```typescript
-import { Producer } from 'glide-mq';
+import { Producer } from '@avifen/glide-mq';
 
 const producer = new Producer('emails', {
   connection: ConnectionOptions,  // required unless `client` provided
@@ -36,7 +36,7 @@ All `JobOptions` work: delay, priority, deduplication, jobId, ordering, ttl, lif
 Reuses connections across warm Lambda/Edge invocations.
 
 ```typescript
-import { serverlessPool, ServerlessPool } from 'glide-mq';
+import { serverlessPool, ServerlessPool } from '@avifen/glide-mq';
 
 // Module-level singleton
 const producer = serverlessPool.getProducer('notifications', {
@@ -53,7 +53,7 @@ await pool.closeAll();
 ### AWS Lambda Example
 
 ```typescript
-import { serverlessPool } from 'glide-mq';
+import { serverlessPool } from '@avifen/glide-mq';
 
 const CONNECTION = {
   addresses: [{ host: process.env.VALKEY_HOST!, port: 6379 }],
@@ -84,7 +84,7 @@ process.on('SIGTERM', async () => { await serverlessPool.closeAll(); });
 Express-based HTTP proxy for enqueueing, request-reply, queue telemetry, and SSE consumption from any language/environment.
 
 ```typescript
-import { createProxyServer } from 'glide-mq/proxy';
+import { createProxyServer } from '@avifen/glide-mq/proxy';
 
 const proxy = createProxyServer({
   connection: ConnectionOptions,  // required unless client provided
@@ -146,10 +146,10 @@ await proxy.close();  // shuts down all cached Queue instances
 
 ## Testing (In-Memory)
 
-No Valkey needed. Import from `glide-mq/testing`.
+No Valkey needed. Import from `@avifen/glide-mq/testing`.
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue('tasks');   // no connection config needed
 const worker = new TestWorker(queue, async (job) => {

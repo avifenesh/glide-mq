@@ -277,7 +277,7 @@ const worker = new Worker(
 
 ```ts
 // glide-mq - migrated (direct equivalent, open source)
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 const queue = new Queue('jobs', { connection });
@@ -345,7 +345,7 @@ glide-mq keeps familiar queueing patterns while reducing round trips, avoiding L
 
 ```bash
 npm remove bullmq
-npm install glide-mq
+npm install @avifen/glide-mq
 ```
 
 Update your import paths:
@@ -355,7 +355,7 @@ Update your import paths:
 import { Queue, Worker, Job, QueueEvents, FlowProducer } from 'bullmq';
 
 // After
-import { Queue, Worker, Job, QueueEvents, FlowProducer } from 'glide-mq';
+import { Queue, Worker, Job, QueueEvents, FlowProducer } from '@avifen/glide-mq';
 ```
 
 ---
@@ -445,7 +445,7 @@ worker.on('failed', (job, err) => console.error(job.id, err.message));
 
 ```ts
 // glide-mq
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
@@ -771,7 +771,7 @@ const job = await queue.add('job', data, { jobId: 'my-deterministic-id' });
 
 **`job.promote()` is now implemented** - call `job.promote()` to move a delayed job to waiting immediately. Throws if the job is not in the delayed state (#11).
 
-**`job.discard()` is now implemented** - call `job.discard()` inside a processor to immediately fail the job without consuming any remaining retry attempts. Alternatively, throw `UnrecoverableError` to trigger the same behavior declaratively. Both are exported from `glide-mq` (#14).
+**`job.discard()` is now implemented** - call `job.discard()` inside a processor to immediately fail the job without consuming any remaining retry attempts. Alternatively, throw `UnrecoverableError` to trigger the same behavior declaratively. Both are exported from `@avifen/glide-mq` (#14).
 
 ---
 
@@ -1306,7 +1306,7 @@ const connection = {
 glide-mq ships an in-memory test mode that requires no Valkey or Redis instance:
 
 ```ts
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 // In your tests:
 const queue = new TestQueue<{ email: string }, { sent: boolean }>('tasks');
@@ -1331,7 +1331,7 @@ BullMQ has no equivalent. You would typically use a real Redis instance or `iore
 Beyond `FlowProducer`, glide-mq provides higher-level helpers:
 
 ```ts
-import { chain, group, chord } from 'glide-mq';
+import { chain, group, chord } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
@@ -1375,13 +1375,13 @@ Pass `{ ...connection, client }` when you need the returned `Job` objects.
 
 ## NestJS
 
-`@glidemq/nestjs` provides a drop-in NestJS integration. If you are migrating from `@nestjs/bullmq`, see the `@glidemq/nestjs` package README for the decorator-based API (`@Processor`, `@OnWorkerEvent`, `InjectQueue`).
+`@avifen/glidemq-nestjs` provides a drop-in NestJS integration. If you are migrating from `@nestjs/bullmq`, see the `@avifen/glidemq-nestjs` package README for the decorator-based API (`@Processor`, `@OnWorkerEvent`, `InjectQueue`).
 
 You can also use glide-mq directly with NestJS by creating queue and worker instances in providers:
 
 ```ts
 import { Injectable, OnModuleInit, OnModuleDestroy } from '@nestjs/common';
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
@@ -1413,8 +1413,8 @@ export class TaskQueue implements OnModuleInit, OnModuleDestroy {
 
 Work through this after completing your migration:
 
-- [ ] Replace `bullmq` with `glide-mq` in `package.json`
-- [ ] Update all imports from `'bullmq'` to `'glide-mq'`
+- [ ] Replace `bullmq` with `@avifen/glide-mq` in `package.json`
+- [ ] Update all imports from `'bullmq'` to `'@avifen/glide-mq'`
 - [ ] Convert all connection configs from `{ host, port }` to `{ addresses: [{ host, port }] }`
 - [ ] Replace `opts.repeat` with `queue.upsertJobScheduler()`
 - [ ] `opts.jobId` works directly - duplicate custom IDs return `null` instead of the existing job

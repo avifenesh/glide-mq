@@ -112,7 +112,7 @@ AZ-based strategies require `clientAz` to be set.
 By default each component creates its own GLIDE client. You can inject a shared client to reduce connections.
 
 ```typescript
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 
 const client = await GlideClient.createClient({ addresses: [{ host: 'localhost' }] });
 

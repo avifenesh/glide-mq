@@ -1,6 +1,6 @@
 import { describe, it, expect, vi, beforeEach, beforeAll } from 'vitest';
 import path from 'path';
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import { Worker } from '../src/worker';
 import { SandboxPool } from '../src/sandbox/pool';
 import { SandboxJob } from '../src/sandbox/sandbox-job';
@@ -9,7 +9,7 @@ import { Job } from '../src/job';
 import { DelayedError } from '../src/errors';
 import { LIBRARY_VERSION } from '../src/functions/index';
 
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = {
     createClient: vi.fn(),
   };

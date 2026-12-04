@@ -1,7 +1,7 @@
 # glide-mq
 
-[![npm version](https://img.shields.io/npm/v/glide-mq)](https://www.npmjs.com/package/glide-mq)
-[![license](https://img.shields.io/npm/l/glide-mq)](https://github.com/avifenesh/glide-mq/blob/main/LICENSE)
+[![npm version](https://img.shields.io/npm/v/@avifen/glide-mq)](https://www.npmjs.com/package/@avifen/glide-mq)
+[![license](https://img.shields.io/npm/l/@avifen/glide-mq)](https://github.com/avifenesh/glide-mq/blob/main/LICENSE)
 [![CI](https://github.com/avifenesh/glide-mq/actions/workflows/ci.yml/badge.svg)](https://github.com/avifenesh/glide-mq/actions/workflows/ci.yml)
 [![codecov](https://codecov.io/gh/avifenesh/glide-mq/graph/badge.svg)](https://codecov.io/gh/avifenesh/glide-mq)
 
@@ -15,13 +15,15 @@ High-performance message queue for Node.js with first-class AI orchestration. Bu
 Completes and fetches the next job in a single server-side function call (1 RTT per job), hash-tags every key for zero-config clustering, and ships AI-native primitives for cost tracking, token streaming, human-in-the-loop suspend/resume, model failover, TPM rate limiting, budget caps, rolling usage summaries, and vector search.
 
 ```bash
-npm install glide-mq
+npm install @avifen/glide-mq
 ```
+
+The npm package is `@avifen/glide-mq` from 0.20.1. `glide-mq` stays at 0.20.0 and gets no further releases for now. Imports change from `'glide-mq'` to `'@avifen/glide-mq'`.
 
 ### General Usage
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 const queue = new Queue('tasks', { connection });
@@ -41,7 +43,7 @@ const worker = new Worker(
 ### AI Usage
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const queue = new Queue('ai', { connection });
 
@@ -177,15 +179,15 @@ All examples live in [glidemq-examples](https://github.com/avifenesh/glidemq-exa
 
 ## Ecosystem
 
-| Package                                                              | Description                                   |
-| -------------------------------------------------------------------- | --------------------------------------------- |
-| [@glidemq/speedkey](https://github.com/avifenesh/speedkey)           | Valkey GLIDE client with native NAPI bindings |
-| [@glidemq/dashboard](https://github.com/avifenesh/glidemq-dashboard) | Web UI for metrics, schedulers, job mutations |
-| [@glidemq/hono](https://github.com/avifenesh/glidemq-hono)           | Hono middleware                               |
-| [@glidemq/fastify](https://github.com/avifenesh/glidemq-fastify)     | Fastify plugin                                |
-| [@glidemq/nestjs](https://github.com/avifenesh/glidemq-nestjs)       | NestJS module                                 |
-| [@glidemq/hapi](https://github.com/avifenesh/glidemq-hapi)           | Hapi plugin                                   |
-| [glidemq.dev](https://www.glidemq.dev/) | Full documentation site                       |
+| Package                                                                     | Description                                   |
+| --------------------------------------------------------------------------- | --------------------------------------------- |
+| [@avifen/speedkey](https://github.com/avifenesh/speedkey)                   | Valkey GLIDE client with native NAPI bindings |
+| [@avifen/glidemq-dashboard](https://github.com/avifenesh/glidemq-dashboard) | Web UI for metrics, schedulers, job mutations |
+| [@avifen/glidemq-hono](https://github.com/avifenesh/glidemq-hono)           | Hono middleware                               |
+| [@avifen/glidemq-fastify](https://github.com/avifenesh/glidemq-fastify)     | Fastify plugin                                |
+| [@avifen/glidemq-nestjs](https://github.com/avifenesh/glidemq-nestjs)       | NestJS module                                 |
+| [@avifen/glidemq-hapi](https://github.com/avifenesh/glidemq-hapi)           | Hapi plugin                                   |
+| [glidemq.dev](https://www.glidemq.dev/)                                     | Full documentation site                       |
 
 ## Contributing
 

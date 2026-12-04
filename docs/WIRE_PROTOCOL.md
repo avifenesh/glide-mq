@@ -677,4 +677,4 @@ Returns "no_budget", "ok", or "exceeded".
 
 ## Authentication Note
 
-The HTTP proxy (see `glide-mq/proxy`) does not include built-in authentication. When exposing the proxy to a network, add your own auth middleware (JWT, API keys, etc.) before the proxy routes.
+The HTTP proxy (see `@avifen/glide-mq/proxy`) does not include built-in authentication. When exposing the proxy to a network, add your own auth middleware (JWT, API keys, etc.) before the proxy routes.

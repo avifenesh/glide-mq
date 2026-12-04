@@ -5,7 +5,7 @@
 Atomically enqueues a tree of parent-child jobs. Parent only runs after **all** children complete.
 
 ```typescript
-import { FlowProducer } from 'glide-mq';
+import { FlowProducer } from '@avifen/glide-mq';
 
 const flow = new FlowProducer({ connection });
 // Also accepts: { client } for shared client
@@ -66,7 +66,7 @@ const worker = new Worker('reports', async (job) => {
 `addDAG()` supports arbitrary DAG topologies where a job can depend on multiple parents.
 
 ```typescript
-import { FlowProducer, dag } from 'glide-mq';
+import { FlowProducer, dag } from '@avifen/glide-mq';
 
 // Helper function (simpler API)
 const jobs = await dag([
@@ -121,7 +121,7 @@ const worker = new Worker('tasks', async (job) => {
 Array is in **reverse execution order** (last element runs first).
 
 ```typescript
-import { chain } from 'glide-mq';
+import { chain } from '@avifen/glide-mq';
 
 // Execution: download -> parse -> transform -> upload
 await chain('pipeline', [
@@ -135,7 +135,7 @@ await chain('pipeline', [
 ### group() - Parallel Execution
 
 ```typescript
-import { group } from 'glide-mq';
+import { group } from '@avifen/glide-mq';
 
 await group('tasks', [
   { name: 'resize-sm', data: { size: 'sm' } },
@@ -148,7 +148,7 @@ await group('tasks', [
 ### chord() - Parallel + Callback
 
 ```typescript
-import { chord } from 'glide-mq';
+import { chord } from '@avifen/glide-mq';
 
 await chord(
   'tasks',
@@ -168,7 +168,7 @@ await chord(
 Spawn children at runtime, then pause parent until they complete.
 
 ```typescript
-import { Queue, Worker, WaitingChildrenError } from 'glide-mq';
+import { Queue, Worker, WaitingChildrenError } from '@avifen/glide-mq';
 
 const worker = new Worker('orchestrator', async (job) => {
   // Detect re-entry

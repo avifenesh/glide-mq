@@ -1,4 +1,4 @@
-import { Batch, ClusterBatch } from '@glidemq/speedkey';
+import { Batch, ClusterBatch } from '@avifen/speedkey';
 import type { Request, Response, Router } from 'express';
 import { randomBytes } from 'crypto';
 import { createBlockingClient, createClient, isClusterClient } from '../connection';

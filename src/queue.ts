@@ -8,8 +8,8 @@ import {
   GlideFt,
   RequestError,
   SortOrder,
-} from '@glidemq/speedkey';
-import type { GlideClient, GlideClusterClient, Field, FtCreateOptions } from '@glidemq/speedkey';
+} from '@avifen/speedkey';
+import type { GlideClient, GlideClusterClient, Field, FtCreateOptions } from '@avifen/speedkey';
 import type {
   QueueOptions,
   JobOptions,

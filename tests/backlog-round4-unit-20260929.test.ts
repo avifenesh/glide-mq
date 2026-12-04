@@ -3,12 +3,12 @@
  * round-trip counts on mocked clients. No Valkey needed.
  */
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import { Queue } from '../src/queue';
 import { Worker } from '../src/worker';
 import { LIBRARY_VERSION } from '../src/functions/index';
 
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = { createClient: vi.fn() };
   class MockGlideClusterClient {
     static createClient = vi.fn();

@@ -7,7 +7,7 @@
 ## Broadcast Constructor
 
 ```typescript
-import { Broadcast, BroadcastWorker } from 'glide-mq';
+import { Broadcast, BroadcastWorker } from '@avifen/glide-mq';
 
 const broadcast = new Broadcast('events', {
   connection: ConnectionOptions,
@@ -96,7 +96,7 @@ const worker = new BroadcastWorker('events', processor, {
 ### Utility Functions
 
 ```typescript
-import { matchSubject, compileSubjectMatcher } from 'glide-mq';
+import { matchSubject, compileSubjectMatcher } from '@avifen/glide-mq';
 
 matchSubject('orders.*', 'orders.created'); // true
 matchSubject('orders.*', 'orders.a.b'); // false

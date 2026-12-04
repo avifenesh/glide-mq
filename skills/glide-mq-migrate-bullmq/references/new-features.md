@@ -179,7 +179,7 @@ const connection = {
 Test queue logic without a running Valkey/Redis instance:
 
 ```ts
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue<{ email: string }, { sent: boolean }>('tasks');
 const worker = new TestWorker(queue, async (job) => {
@@ -201,7 +201,7 @@ BullMQ has no equivalent. Typically requires `ioredis-mock` or a real Redis inst
 Pub/sub fan-out where every connected `BroadcastWorker` receives every message. Supports per-subscriber retries for reliable delivery:
 
 ```ts
-import { Broadcast, BroadcastWorker } from 'glide-mq';
+import { Broadcast, BroadcastWorker } from '@avifen/glide-mq';
 
 const broadcast = new Broadcast('notifications', { connection });
 const bw = new BroadcastWorker(
@@ -243,7 +243,7 @@ const worker = new Worker(
 Arbitrary directed acyclic graphs where a job can depend on multiple parents (BullMQ only supports trees - one parent per job):
 
 ```ts
-import { FlowProducer, dag } from 'glide-mq';
+import { FlowProducer, dag } from '@avifen/glide-mq';
 
 // Option 1: dag() helper - standalone, creates its own FlowProducer
 const jobs = await dag(
@@ -274,7 +274,7 @@ await flow.close();
 Higher-level orchestration built on FlowProducer:
 
 ```ts
-import { chain, group, chord } from 'glide-mq';
+import { chain, group, chord } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 

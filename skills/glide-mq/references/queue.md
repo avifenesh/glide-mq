@@ -3,7 +3,7 @@
 ## Constructor
 
 ```typescript
-import { Queue } from 'glide-mq';
+import { Queue } from '@avifen/glide-mq';
 
 const queue = new Queue('tasks', {
   connection: ConnectionOptions,   // required unless `client` provided

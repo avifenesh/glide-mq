@@ -1,5 +1,5 @@
 /**
- * chain, group, chord and dag for glide-mq/testing: the signatures of src/workflows.ts, built on
+ * chain, group, chord and dag for @avifen/glide-mq/testing: the signatures of src/workflows.ts, built on
  * TestFlowProducer. The `connection` argument is accepted and ignored, so a call written against
  * production runs unchanged without a connection.
  */

@@ -104,7 +104,7 @@ const queue = new Queue('tasks', {
 });
 
 // AFTER (glide-mq)
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 const queue = new Queue('tasks', { connection });
 ```
@@ -184,7 +184,7 @@ const queue = new Queue('tasks', {
 });
 
 // AFTER (glide-mq) - Producer class
-import { Producer } from 'glide-mq';
+import { Producer } from '@avifen/glide-mq';
 const producer = new Producer('tasks', { connection });
 await producer.add('job-name', data);
 await producer.close();
@@ -249,7 +249,7 @@ const Arena = require('bull-arena');
 app.use('/', Arena({ Bee: require('bee-queue'), queues: [{ name: 'tasks' }] }));
 
 // AFTER (glide-mq) - Dashboard
-import { createDashboard } from '@glidemq/dashboard';
+import { createDashboard } from '@avifen/glidemq-dashboard';
 app.use('/dashboard', createDashboard([queue]));
 ```
 
@@ -286,7 +286,7 @@ Features Bee-Queue does not have that are available after migration:
 ## Migration Checklist
 
 ```
-- [ ] Install glide-mq, uninstall bee-queue (and @types/bee-queue if the project added it)
+- [ ] Install @avifen/glide-mq, uninstall bee-queue (and @types/bee-queue if the project added it)
 - [ ] Create connection config (addresses array format)
 - [ ] Convert queue.createJob().save() to queue.add(name, data, opts)
 - [ ] Add job names to every queue.add() call (Bee-Queue had none)
@@ -329,7 +329,7 @@ Features Bee-Queue does not have that are available after migration:
 
 ```bash
 npm uninstall bee-queue   # plus @types/bee-queue if present
-npm install glide-mq
+npm install @avifen/glide-mq
 ```
 
 ## References

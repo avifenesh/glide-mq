@@ -1,5 +1,5 @@
 /**
- * chain, group, chord and dag from glide-mq/testing. No Valkey required.
+ * chain, group, chord and dag from @avifen/glide-mq/testing. No Valkey required.
  *
  * Run: npx vitest run tests/testing-workflows.test.ts
  */

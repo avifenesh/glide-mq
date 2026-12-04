@@ -3,7 +3,7 @@
  * TestQueue and TestWorker mimic the real API using plain Maps - no Valkey needed.
  *
  * Usage:
- *   import { TestQueue, TestWorker } from 'glide-mq/testing';
+ *   import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
  *
  * See docs/TESTING.md "Known limitations" for the behaviour that is not mirrored.
  */
@@ -68,7 +68,7 @@ import {
   validateSchedulerInventoryLimit,
 } from './utils';
 
-// The same classes `glide-mq` exports, so a test can throw and match them without importing the
+// The same classes `@avifen/glide-mq` exports, so a test can throw and match them without importing the
 // main entry, which loads the native client.
 export {
   GlideMQError,

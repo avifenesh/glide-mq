@@ -41,7 +41,7 @@ export type {
  *
  * @example
  * ```typescript
- * import { createProxyServer } from 'glide-mq/proxy';
+ * import { createProxyServer } from '@avifen/glide-mq/proxy';
  *
  * const proxy = createProxyServer({
  *   connection: { addresses: [{ host: 'localhost', port: 6379 }] },
@@ -66,7 +66,7 @@ export function createProxyServer(opts: ProxyOptions): {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
     express = require('express');
   } catch {
-    throw new Error('express is required for glide-mq/proxy. Install it: npm install express');
+    throw new Error('express is required for @avifen/glide-mq/proxy. Install it: npm install express');
   }
 
   const app = express();

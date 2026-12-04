@@ -1,9 +1,9 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GlideClient, GlideClusterClient } from '@glidemq/speedkey';
+import { GlideClient, GlideClusterClient } from '@avifen/speedkey';
 import { createClient, createBlockingClient } from '../src/connection';
 import type { ConnectionOptions } from '../src/types';
 
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = {
     createClient: vi.fn(),
   };

@@ -1,10 +1,10 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { Batch, ClusterBatch } from '@glidemq/speedkey';
+import { Batch, ClusterBatch } from '@avifen/speedkey';
 import { Job } from '../src/job';
 import { DelayedError, GlideMQError } from '../src/errors';
 import { buildKeys, MAX_JOB_DATA_SIZE } from '../src/utils';
 
-vi.mock('@glidemq/speedkey');
+vi.mock('@avifen/speedkey');
 
 function makeMockClient(overrides: Record<string, unknown> = {}) {
   return {

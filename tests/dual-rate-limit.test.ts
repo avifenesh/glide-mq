@@ -8,7 +8,7 @@ import { Job } from '../src/job';
 import { buildKeys } from '../src/utils';
 import { TestQueue, TestWorker } from '../src/testing';
 
-vi.mock('@glidemq/speedkey');
+vi.mock('@avifen/speedkey');
 
 async function alignToTokenWindowStart(windowMs: number, bufferMs = 25): Promise<void> {
   const offset = Date.now() % windowMs;
@@ -357,7 +357,7 @@ describeEachMode('Dual-axis rate limiting (TPM)', (CONNECTION) => {
     const tpmPattern = `glide:{${queueName}}:tpm:*`;
     try {
       if (cleanupClient.constructor.name === 'GlideClusterClient') {
-        const { ClusterScanCursor } = require('@glidemq/speedkey');
+        const { ClusterScanCursor } = require('@avifen/speedkey');
         let cursor = new ClusterScanCursor();
         while (!cursor.isFinished()) {
           const [nextCursor, found] = await cleanupClient.scan(cursor, { match: tpmPattern, count: 100 });

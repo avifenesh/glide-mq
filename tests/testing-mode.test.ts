@@ -460,7 +460,7 @@ describe('TestWorker', () => {
   });
 });
 
-describe('error classes exported by glide-mq/testing', () => {
+describe('error classes exported by @avifen/glide-mq/testing', () => {
   let queue: TestQueue;
   let worker: TestWorker | undefined;
 

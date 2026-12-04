@@ -1,5 +1,5 @@
-import { RequestError } from '@glidemq/speedkey';
-import type { GlideReturnType, GlideString } from '@glidemq/speedkey';
+import { RequestError } from '@avifen/speedkey';
+import type { GlideReturnType, GlideString } from '@avifen/speedkey';
 import type { Client } from '../types';
 import { buildKeys, isFunctionNotFound, parseCrossQueueParentNotification } from '../utils';
 import { librarySourceFrom, loadLibraryFile } from './load-library-source';

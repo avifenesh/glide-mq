@@ -7,8 +7,8 @@ Requires the `valkey-search` module loaded on the Valkey server (standalone mode
 ## Creating an Index
 
 ```typescript
-import { Queue } from 'glide-mq';
-import type { Field } from 'glide-mq';
+import { Queue } from '@avifen/glide-mq';
+import type { Field } from '@avifen/glide-mq';
 
 const queue = new Queue('embeddings', { connection });
 
@@ -201,4 +201,4 @@ await queue.vectorSearch(embedding, { filter: '*' });
 - The index prefix is automatically scoped to this queue's job hashes.
 - `dropJobIndex()` only removes the index, not the underlying job data.
 - Vector search returns fully hydrated `Job` objects - each result triggers an HMGET to fetch the full job hash.
-- The `Field` type is re-exported from `@glidemq/speedkey`.
+- The `Field` type is re-exported from `@avifen/speedkey`.

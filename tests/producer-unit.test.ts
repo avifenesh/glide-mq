@@ -3,7 +3,7 @@ import { LIBRARY_VERSION } from '../src/functions/index';
 import { Producer } from '../src/producer';
 
 // Mock speedkey module
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   class MockGlideClient {
     static createClient = vi.fn();
   }

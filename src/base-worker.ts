@@ -1,8 +1,8 @@
 import { EventEmitter } from 'events';
 import { randomBytes } from 'crypto';
 import os from 'os';
-import { Batch, ClusterBatch, ExpireOptions, TimeUnit } from '@glidemq/speedkey';
-import type { GlideClient, GlideClusterClient, GlideReturnType } from '@glidemq/speedkey';
+import { Batch, ClusterBatch, ExpireOptions, TimeUnit } from '@avifen/speedkey';
+import type { GlideClient, GlideClusterClient, GlideReturnType } from '@avifen/speedkey';
 import type {
   WorkerOptions,
   Processor,

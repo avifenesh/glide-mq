@@ -203,7 +203,7 @@ Cap total token usage and/or cost across all jobs in a flow. Supports per-catego
 ### Setting Budget on a Flow
 
 ```typescript
-import { FlowProducer } from 'glide-mq';
+import { FlowProducer } from '@avifen/glide-mq';
 
 const flow = new FlowProducer({ connection });
 await flow.add(

@@ -5,7 +5,7 @@
 Stream-based lifecycle events via `XREAD BLOCK`. Real-time without polling.
 
 ```typescript
-import { QueueEvents } from 'glide-mq';
+import { QueueEvents } from '@avifen/glide-mq';
 
 const events = new QueueEvents('tasks', { connection });
 
@@ -208,7 +208,7 @@ Initialize tracer provider before creating Queue/Worker (standard OTel setup).
 ### Custom Tracer
 
 ```typescript
-import { setTracer, isTracingEnabled } from 'glide-mq';
+import { setTracer, isTracingEnabled } from '@avifen/glide-mq';
 import { trace } from '@opentelemetry/api';
 
 setTracer(trace.getTracer('my-service', '1.0.0'));

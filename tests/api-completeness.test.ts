@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest';
-import { GlideClient, RequestError } from '@glidemq/speedkey';
+import { GlideClient, RequestError } from '@avifen/speedkey';
 import { Queue } from '../src/queue';
 import { Worker } from '../src/worker';
 import { Job } from '../src/job';
@@ -7,7 +7,7 @@ import { LIBRARY_VERSION, removeJob, revokeJob } from '../src/functions/index';
 import { buildKeys } from '../src/utils';
 
 // Mock speedkey module
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = {
     createClient: vi.fn(),
   };

@@ -4,8 +4,8 @@
  * Reuses the same addJob/dedup FCALL functions as Queue but without EventEmitter,
  * Job instances, or state tracking. Returns plain string IDs.
  */
-import { Batch, ClusterBatch } from '@glidemq/speedkey';
-import type { GlideClient, GlideClusterClient } from '@glidemq/speedkey';
+import { Batch, ClusterBatch } from '@avifen/speedkey';
+import type { GlideClient, GlideClusterClient } from '@avifen/speedkey';
 import type { ConnectionOptions, DeduplicationOptions, JobOptions, Client, Serializer } from './types';
 import { JSON_SERIALIZER } from './types';
 import {

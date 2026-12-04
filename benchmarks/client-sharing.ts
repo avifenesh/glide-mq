@@ -12,7 +12,7 @@
  * Usage: npx tsx benchmarks/run.ts sharing
  */
 
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import { Queue, Worker } from '../dist';
 import { flushDB, fmt, fmtMs, percentile, printTable, sleep, GLIDE_CONNECTION } from './utils';
 

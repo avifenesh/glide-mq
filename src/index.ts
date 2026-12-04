@@ -65,7 +65,7 @@ export type {
 
 export { JSON_SERIALIZER } from './types';
 
-export type { Field } from '@glidemq/speedkey';
+export type { Field } from '@avifen/speedkey';
 
 export {
   GlideMQError,

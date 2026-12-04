@@ -22,7 +22,7 @@ import {
 } from './functions/index';
 import { withSpan } from './telemetry';
 import { validateDAG, topoSort } from './dag-utils';
-import { Batch, ClusterBatch, type GlideClient, type GlideClusterClient } from '@glidemq/speedkey';
+import { Batch, ClusterBatch, type GlideClient, type GlideClusterClient } from '@avifen/speedkey';
 
 export interface JobNode {
   job: Job;

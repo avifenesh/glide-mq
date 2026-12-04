@@ -2,7 +2,7 @@
 
 const { readFileSync } = require('node:fs');
 const { dirname, join } = require('node:path');
-const { GlideClient } = require('@glidemq/speedkey');
+const { GlideClient } = require('@avifen/speedkey');
 const { EXECUTABLE, writeLcov } = require('./instrument-lua.cjs');
 
 const LCOV = join(dirname(EXECUTABLE), 'lua.info');

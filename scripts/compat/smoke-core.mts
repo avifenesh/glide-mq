@@ -13,7 +13,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 type GlideMQ = typeof import('../../src/index.ts');
-type Speedkey = typeof import('@glidemq/speedkey');
+type Speedkey = typeof import('@avifen/speedkey');
 
 interface StepResult {
   name: string;
@@ -92,7 +92,7 @@ export async function runSmoke(): Promise<number> {
   console.log(`glide-mq compat smoke: ${runtimeLabel()} (${process.platform}/${process.arch})`);
 
   await step('napi-load', async () => {
-    speedkey = require('@glidemq/speedkey') as Speedkey;
+    speedkey = require('@avifen/speedkey') as Speedkey;
     assert(typeof speedkey.GlideClient === 'function', 'GlideClient export missing');
     const client = await speedkey.GlideClient.createClient({ addresses: connection.addresses, requestTimeout: 2000 });
     try {

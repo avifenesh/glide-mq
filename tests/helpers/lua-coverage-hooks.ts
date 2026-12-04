@@ -1,6 +1,6 @@
 export async function setup(): Promise<void> {
   if (process.env.GLIDEMQ_LUA_COVERAGE !== '1') return;
-  const { GlideClient } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+  const { GlideClient } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
   const { LIBRARY_SOURCE } = require('../../dist/functions') as typeof import('../../src/functions');
   const client = await GlideClient.createClient({
     addresses: [

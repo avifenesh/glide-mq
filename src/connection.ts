@@ -1,5 +1,5 @@
-import { GlideClient, GlideClusterClient, ServiceType } from '@glidemq/speedkey';
-import type { BaseClientConfiguration, ServerCredentials } from '@glidemq/speedkey';
+import { GlideClient, GlideClusterClient, ServiceType } from '@avifen/speedkey';
+import type { BaseClientConfiguration, ServerCredentials } from '@avifen/speedkey';
 import type { ConnectionOptions, Client, IamCredentials } from './types';
 import { ConnectionError } from './errors';
 import { LIBRARY_VERSION, LIBRARY_SOURCE } from './functions/index';
@@ -71,7 +71,7 @@ export async function createBlockingClient(opts: ConnectionOptions): Promise<Cli
 /**
  * Detect whether a client is a GlideClusterClient.
  * Uses instanceof with a duck-type fallback for cases where the client
- * comes from a different copy/version of @glidemq/speedkey (dependency duplication).
+ * comes from a different copy/version of @avifen/speedkey (dependency duplication).
  */
 export function isClusterClient(client: Client): boolean {
   if (typeof GlideClusterClient === 'function' && client instanceof GlideClusterClient) return true;

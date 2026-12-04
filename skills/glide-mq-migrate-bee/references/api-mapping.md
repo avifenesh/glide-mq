@@ -21,7 +21,7 @@ const queue = new Queue('tasks', {
 });
 
 // AFTER - split into Queue + Worker
-import { Queue, Worker, QueueEvents } from 'glide-mq';
+import { Queue, Worker, QueueEvents } from '@avifen/glide-mq';
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
 const queue = new Queue('tasks', {
@@ -291,7 +291,7 @@ await queue.close();
 await events.close();
 
 // OR - graceful shutdown (registers SIGTERM/SIGINT, blocks until signal)
-import { gracefulShutdown } from 'glide-mq';
+import { gracefulShutdown } from '@avifen/glide-mq';
 const handle = gracefulShutdown([worker, queue, events]);
 // For programmatic shutdown: await handle.shutdown();
 ```
@@ -465,7 +465,7 @@ process.on('SIGTERM', shutdown);
 process.on('SIGINT', shutdown);
 
 // AFTER - gracefulShutdown registers SIGTERM/SIGINT automatically
-import { gracefulShutdown } from 'glide-mq';
+import { gracefulShutdown } from '@avifen/glide-mq';
 const handle = gracefulShutdown([worker, queue, events]);
 // Blocks until signal fires. For programmatic: await handle.shutdown()
 ```

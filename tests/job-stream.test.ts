@@ -8,7 +8,7 @@ import { Job } from '../src/job';
 import { buildKeys, MAX_JOB_DATA_SIZE } from '../src/utils';
 import { TestQueue } from '../src/testing';
 
-vi.mock('@glidemq/speedkey');
+vi.mock('@avifen/speedkey');
 
 // ---- Unit tests (mocked client) ----
 

@@ -27,7 +27,7 @@
 Create a queue by passing a name and a connection config.
 
 ```typescript
-import { Queue } from 'glide-mq';
+import { Queue } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 const queue = new Queue('tasks', { connection });
@@ -187,7 +187,7 @@ await queue.close();
 Create a worker with a name, an async processor function, and options.
 
 ```typescript
-import { Worker } from 'glide-mq';
+import { Worker } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'tasks',
@@ -206,7 +206,7 @@ const worker = new Worker(
       throw new Error('poisoned job - discarded');
     }
     // 2. Declarative: throw UnrecoverableError - same effect, no discard() needed
-    // import { UnrecoverableError } from 'glide-mq';
+    // import { UnrecoverableError } from '@avifen/glide-mq';
     // throw new UnrecoverableError('bad input - will not retry');
 
     return { ok: true }; // becomes job.returnvalue
@@ -286,7 +286,7 @@ await worker.close(true); // force-close now: aborts job.abortSignal, running jo
 `gracefulShutdown` registers `SIGTERM`/`SIGINT` handlers and resolves once all passed components have closed. A second signal while shutdown is still running removes the handlers and re-raises the signal, so a hung close cannot block exit.
 
 ```typescript
-import { Queue, Worker, QueueEvents, gracefulShutdown } from 'glide-mq';
+import { Queue, Worker, QueueEvents, gracefulShutdown } from '@avifen/glide-mq';
 
 const queue = new Queue('tasks', { connection });
 const worker = new Worker('tasks', processor, { connection });
@@ -305,7 +305,7 @@ Pass any mix of `Queue`, `Worker`, and `QueueEvents` instances. Each receives a 
 Set `clusterMode: true` in the connection config. Everything else is the same — keys are hash-tagged automatically.
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = {
   addresses: [
@@ -345,8 +345,8 @@ const connection = {
 By default, job data and return values are serialized with `JSON.stringify`/`JSON.parse`. You can replace this with any serializer that implements the `Serializer` interface.
 
 ```typescript
-import { Queue, Worker, JSON_SERIALIZER } from 'glide-mq';
-import type { Serializer } from 'glide-mq';
+import { Queue, Worker, JSON_SERIALIZER } from '@avifen/glide-mq';
+import type { Serializer } from '@avifen/glide-mq';
 
 const base64Serializer: Serializer = {
   serialize(data: unknown): string {
@@ -372,7 +372,7 @@ Both `Queue` and `Worker` (and `FlowProducer`, if used) **must use the same seri
 `Broadcast` is a pub/sub fan-out primitive. Unlike `Queue` (point-to-point, each job processed by exactly one worker), `Broadcast` delivers every message to **all** subscribers.
 
 ```typescript
-import { Broadcast, BroadcastWorker } from 'glide-mq';
+import { Broadcast, BroadcastWorker } from '@avifen/glide-mq';
 
 const broadcast = new Broadcast('events', {
   connection,
@@ -455,7 +455,7 @@ With `metrics: false` a worker also skips the completed and failed metrics. Stal
 `QueueEvents` subscribes to the queue's events stream via `XREAD BLOCK`, giving you real-time job lifecycle events without polling.
 
 ```typescript
-import { QueueEvents } from 'glide-mq';
+import { QueueEvents } from '@avifen/glide-mq';
 
 const events = new QueueEvents('tasks', { connection });
 
@@ -501,7 +501,7 @@ Notes:
 Process multiple jobs at once for higher throughput on I/O-bound operations (bulk database inserts, batch API calls, ML inference).
 
 ```typescript
-import { Worker, BatchError } from 'glide-mq';
+import { Worker, BatchError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'bulk-insert',
@@ -581,7 +581,7 @@ Notes:
 A parent processor can spawn child jobs at runtime, then call `job.moveToWaitingChildren()` to pause until all children complete. When the last child finishes, the parent resumes and the processor is invoked again.
 
 ```typescript
-import { Queue, Worker, FlowProducer, WaitingChildrenError } from 'glide-mq';
+import { Queue, Worker, FlowProducer, WaitingChildrenError } from '@avifen/glide-mq';
 
 const parentWorker = new Worker(
   'orchestrator',
@@ -617,7 +617,7 @@ const parentWorker = new Worker(
 Throw `UnrecoverableError` in a processor to skip all remaining retries and move the job directly to the failed state. Useful for validation errors, bad input, or any condition where retrying is pointless.
 
 ```typescript
-import { Worker, UnrecoverableError } from 'glide-mq';
+import { Worker, UnrecoverableError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'tasks',
@@ -643,7 +643,7 @@ glide-mq ships 7 AI-native primitives plus vector search. They work in both prod
 Track token usage, cost, and latency per job for cost attribution and observability.
 
 ```typescript
-import { Worker, Queue } from 'glide-mq';
+import { Worker, Queue } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'llm-tasks',
@@ -679,7 +679,7 @@ console.log(summary.totalTokens, summary.perQueue['llm-tasks']?.models);
 Stream incremental output from a processor - useful for LLM token-by-token output or progress chunks.
 
 ```typescript
-import { Worker, Queue } from 'glide-mq';
+import { Worker, Queue } from '@avifen/glide-mq';
 
 // Producer side: emit chunks from inside the processor
 const worker = new Worker(
@@ -720,7 +720,7 @@ Stream keys are automatically cleaned up when a job is removed via `job.remove()
 Suspend a job mid-processor and resume it later via an external signal. Designed for human-in-the-loop workflows: approval gates, webhook callbacks, or any pattern where a job must pause and wait for external input.
 
 ```typescript
-import { Worker, Queue, SuspendError } from 'glide-mq';
+import { Worker, Queue, SuspendError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'approvals',
@@ -802,7 +802,7 @@ POST /queues/:name/jobs/:id/revoke
 `TestJob.suspend()` and `TestQueue.signal()` provide full parity with no Valkey dependency:
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue('approvals');
 const worker = new TestWorker(queue, async (job) => {
@@ -868,10 +868,10 @@ See [ADVANCED.md](./ADVANCED.md#vector-search-index-management) for index manage
 
 ### Proxy Endpoints
 
-The proxy (`glide-mq/proxy`) exposes queue, scheduler, flow, and broadcast endpoints over HTTP:
+The proxy (`@avifen/glide-mq/proxy`) exposes queue, scheduler, flow, and broadcast endpoints over HTTP:
 
 ```typescript
-import { createProxyServer } from 'glide-mq/proxy';
+import { createProxyServer } from '@avifen/glide-mq/proxy';
 
 const proxy = createProxyServer({
   connection,

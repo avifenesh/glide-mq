@@ -5,7 +5,7 @@
 ## Quick start
 
 ```typescript
-import { Broadcast, BroadcastWorker } from 'glide-mq';
+import { Broadcast, BroadcastWorker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
@@ -149,10 +149,10 @@ await broadcast.publish('inventory.low', { sku: 'ABC', qty: 0 });
 
 ### Utility functions
 
-`matchSubject` and `compileSubjectMatcher` are exported from `glide-mq` for use in custom filtering logic:
+`matchSubject` and `compileSubjectMatcher` are exported from `@avifen/glide-mq` for use in custom filtering logic:
 
 ```typescript
-import { matchSubject, compileSubjectMatcher } from 'glide-mq';
+import { matchSubject, compileSubjectMatcher } from '@avifen/glide-mq';
 
 matchSubject('orders.*', 'orders.created'); // true
 matchSubject('orders.*', 'orders.a.b'); // false

@@ -1,5 +1,5 @@
 /**
- * In-memory FlowProducer for glide-mq/testing. Flows are built over the open TestQueue
+ * In-memory FlowProducer for @avifen/glide-mq/testing. Flows are built over the open TestQueue
  * instances, looked up by name, so a parent and its children may live in different queues.
  */
 

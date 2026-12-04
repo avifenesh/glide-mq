@@ -23,10 +23,10 @@ glide-mq ships a built-in in-memory backend so you can unit-test job processors 
 
 ## TestQueue and TestWorker
 
-Import from `glide-mq/testing`:
+Import from `@avifen/glide-mq/testing`:
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue('tasks');
 const worker = new TestWorker(queue, async (job) => {
@@ -68,7 +68,7 @@ const batchWorker = new TestWorker(
 
 ```typescript
 import { describe, it, expect, beforeEach, afterEach } from 'vitest';
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 describe('email processor', () => {
   let queue: TestQueue;
@@ -322,7 +322,7 @@ expect(completed).toHaveLength(3);
 To test `BatchError` handling (partial failures), throw a `BatchError` from the processor with a map of failed indices:
 
 ```typescript
-import { BatchError } from 'glide-mq/testing';
+import { BatchError } from '@avifen/glide-mq/testing';
 
 const worker = new TestWorker(
   queue,
@@ -384,7 +384,7 @@ Pass `new TestQueue(name, { dedup: false })` to ignore `deduplication` options (
 `job.moveToDelayed(timestamp, nextStep?)` works in test mode like in production: the job moves to `delayed` without counting an attempt, `nextStep` is written to `job.data.step`, and the job returns to `waiting` once the timestamp passes. It validates the same way and throws outside an active processor.
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue('steps');
 const worker = new TestWorker(queue, async (job) => {
@@ -406,7 +406,7 @@ const job = await queue.add('flow', {});
 `TestFlowProducer` builds parent-child flows over the open `TestQueue` instances, looked up by name, so children may live in other queues. A queue must exist before a flow names it. `chain`, `group`, `chord` and `dag` have the signatures of the production helpers, are built on `TestFlowProducer`, and need no connection (the `connection` argument is accepted and ignored).
 
 ```typescript
-import { TestQueue, TestWorker, TestFlowProducer, chord } from 'glide-mq/testing';
+import { TestQueue, TestWorker, TestFlowProducer, chord } from '@avifen/glide-mq/testing';
 
 const parents = new TestQueue('report');
 const children = new TestQueue('fetch');
@@ -489,7 +489,7 @@ Call job.suspend() inside the processor, then queue.signal() from outside. Use g
 ## Tips
 
 - **No connection config needed.** `TestQueue` takes only a name — no `connection` option.
-- **Error classes come from `glide-mq/testing` too.** `UnrecoverableError`, `BatchError`, `SuspendError`, `DelayedError`, `GlideMQError` and the other error classes of `glide-mq` are re-exported, so a test that only uses `TestQueue` and `TestWorker` does not have to import the main entry (which loads the native client). They are the same classes, so `instanceof` works across both entries.
+- **Error classes come from `@avifen/glide-mq/testing` too.** `UnrecoverableError`, `BatchError`, `SuspendError`, `DelayedError`, `GlideMQError` and the other error classes of `@avifen/glide-mq` are re-exported, so a test that only uses `TestQueue` and `TestWorker` does not have to import the main entry (which loads the native client). They are the same classes, so `instanceof` works across both entries.
 - **Options are validated like production.** `TestQueue.add()` runs the same checks as `Queue.add()` (priority <= 2048, payload size, `ttl`, `lockDuration`, `cost`, `jobId`, ordering key, `lifo` with ordering) and throws the same errors. `job.updateData()` and `job.updateProgress()` persist to the stored job, so `queue.getJob()` sees the new values.
 - **Processing is synchronous-ish.** `TestWorker` processes jobs immediately when they are added via `queue.add()`. In most tests you can check state right after the `await queue.add(...)` call.
 - **In-memory source preference.** Eligible jobs with `priority > 0` are preferred, then `lifo` jobs, then plain FIFO jobs; a job also setting `lifo` is dispatched as LIFO. Testing mode does not reproduce Valkey promotion cadence or execution order across concurrent production workers and admission gates. See [Priority timing](USAGE.md#priority-timing) for production behavior.

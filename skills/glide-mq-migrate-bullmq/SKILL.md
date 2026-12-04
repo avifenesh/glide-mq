@@ -26,7 +26,7 @@ The glide-mq API is intentionally similar to BullMQ. Most of a migration is the 
 
 ```bash
 npm remove bullmq
-npm install glide-mq
+npm install @avifen/glide-mq
 ```
 
 ```ts
@@ -34,7 +34,7 @@ npm install glide-mq
 import { Queue, Worker, Job, QueueEvents, FlowProducer } from 'bullmq';
 
 // After
-import { Queue, Worker, Job, QueueEvents, FlowProducer } from 'glide-mq';
+import { Queue, Worker, Job, QueueEvents, FlowProducer } from '@avifen/glide-mq';
 ```
 
 ---
@@ -163,7 +163,7 @@ await queue.close();
 
 ```ts
 // Both
-import { UnrecoverableError } from 'glide-mq'; // was 'bullmq'
+import { UnrecoverableError } from '@avifen/glide-mq'; // was 'bullmq'
 
 throw new UnrecoverableError('permanent failure');
 ```
@@ -289,7 +289,7 @@ await queue.add('job', data, {
 | Transparent compression     | `compression: 'gzip'` on QueueOptions                       | 98% reduction on 15 KB payloads                     |
 | AZ-affinity routing         | `readFrom: 'AZAffinity'`                                    | Pin reads to local AZ replicas                      |
 | IAM auth                    | `credentials: { type: 'iam', ... }`                         | ElastiCache / MemoryDB native auth                  |
-| In-memory test mode         | `TestQueue`, `TestWorker` from `glide-mq/testing`           | No Valkey needed for tests                          |
+| In-memory test mode         | `TestQueue`, `TestWorker` from `@avifen/glide-mq/testing`   | No Valkey needed for tests                          |
 | Broadcast                   | `BroadcastWorker`                                           | Pub/sub fan-out to all workers                      |
 | Batch processing            | `batch: { size, timeout }` on WorkerOptions                 | Multiple jobs per processor call                    |
 | DAG workflows               | `FlowProducer.addDAG()`, `dag()` helper                     | Jobs with multiple parents                          |
@@ -345,8 +345,8 @@ Most production deployments run c=5 to c=20, where glide-mq's 1-RTT architecture
 ## Migration checklist
 
 ```
-- [ ] Replace `bullmq` with `glide-mq` in package.json
-- [ ] Update all imports from 'bullmq' to 'glide-mq'
+- [ ] Replace `bullmq` with `@avifen/glide-mq` in package.json
+- [ ] Update all imports from 'bullmq' to '@avifen/glide-mq'
 - [ ] Convert connection configs: { host, port } -> { addresses: [{ host, port }] }
 - [ ] Convert TLS: tls: {} -> useTLS: true
 - [ ] Convert password: password -> credentials: { password }

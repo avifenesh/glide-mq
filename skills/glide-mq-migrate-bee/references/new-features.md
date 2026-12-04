@@ -24,7 +24,7 @@ Available-source retrieval preference: promoted priority list > LIFO > FIFO. Pro
 Parent-child job trees and DAG workflows. The parent waits for all children to complete.
 
 ```typescript
-import { FlowProducer } from 'glide-mq';
+import { FlowProducer } from '@avifen/glide-mq';
 
 const flow = new FlowProducer({ connection });
 await flow.add({
@@ -44,7 +44,7 @@ await flow.add({
 Bee-Queue is point-to-point only. glide-mq supports fan-out where every subscriber receives every message.
 
 ```typescript
-import { Broadcast, BroadcastWorker } from 'glide-mq';
+import { Broadcast, BroadcastWorker } from '@avifen/glide-mq';
 
 const broadcast = new Broadcast('events', { connection, maxMessages: 1000 });
 
@@ -73,7 +73,7 @@ await broadcast.publish('orders', { event: 'order.placed', orderId: 42 });
 Process multiple jobs in a single handler call for I/O-bound operations.
 
 ```typescript
-import { Worker, BatchError } from 'glide-mq';
+import { Worker, BatchError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'bulk-insert',
@@ -210,7 +210,7 @@ const worker = new Worker(
 Skip all retries and fail permanently.
 
 ```typescript
-import { UnrecoverableError } from 'glide-mq';
+import { UnrecoverableError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'tasks',
@@ -229,7 +229,7 @@ const worker = new Worker(
 Lightweight producer with no EventEmitter overhead for Lambda/Edge.
 
 ```typescript
-import { Producer } from 'glide-mq';
+import { Producer } from '@avifen/glide-mq';
 
 export async function handler(event) {
   const producer = new Producer('queue', { connection });
@@ -244,7 +244,7 @@ export async function handler(event) {
 In-memory queue and worker for unit tests.
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 
 const queue = new TestQueue('tasks');
 await queue.add('test-job', { key: 'value' });
@@ -298,7 +298,7 @@ const connection = {
 Centralized job lifecycle events via Valkey Streams - replaces Bee-Queue's PubSub model.
 
 ```typescript
-import { QueueEvents } from 'glide-mq';
+import { QueueEvents } from '@avifen/glide-mq';
 
 const events = new QueueEvents('tasks', { connection });
 events.on('added', ({ jobId }) => console.log('added', jobId));
@@ -339,7 +339,7 @@ await queue.obliterate({ force: true });
 Web UI for monitoring and managing queues.
 
 ```typescript
-import { createDashboard } from '@glidemq/dashboard';
+import { createDashboard } from '@avifen/glidemq-dashboard';
 import express from 'express';
 
 const app = express();

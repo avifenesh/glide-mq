@@ -8,7 +8,7 @@
  */
 import { describe, it, expect, beforeAll, afterAll, vi, afterEach } from 'vitest';
 
-const { GlideFt } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+const { GlideFt } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
 
 // ---- Unit tests (mocked client) ----
 
@@ -282,7 +282,7 @@ describe('Testing mode - vector search', () => {
 // ---- Integration tests (require valkey-bundle with search module) ----
 
 describe('Valkey Search integration', () => {
-  const { GlideClient } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+  const { GlideClient } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
   const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 
   const CONNECTION = {

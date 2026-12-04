@@ -3,13 +3,13 @@
  * pause semantics and limiter waits. Mocked clients, no Valkey needed.
  */
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import { Worker } from '../src/worker';
 import { BroadcastWorker } from '../src/broadcast-worker';
 import { QueueEvents } from '../src/queue-events';
 import { LIBRARY_VERSION } from '../src/functions/index';
 
-vi.mock('@glidemq/speedkey', () => {
+vi.mock('@avifen/speedkey', () => {
   const MockGlideClient = { createClient: vi.fn() };
   // A class so isClusterClient's instanceof check works on mock clients.
   class MockGlideClusterClient {

@@ -14,7 +14,7 @@ const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 const { Worker } = require('../dist/worker') as typeof import('../src/worker');
 const { FlowProducer } = require('../dist/flow-producer') as typeof import('../src/flow-producer');
 const { buildKeys, keyPrefix } = require('../dist/utils') as typeof import('../src/utils');
-const { GlideFt } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+const { GlideFt } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -29,7 +29,7 @@ function uniqueQ(base: string): string {
 async function flushQueueAll(client: any, queueName: string, prefix = 'glide'): Promise<void> {
   await flushQueue(client, queueName, prefix);
   const pfx = keyPrefix(prefix, queueName);
-  const { ClusterScanCursor } = require('@glidemq/speedkey');
+  const { ClusterScanCursor } = require('@avifen/speedkey');
   for (const pattern of [`${pfx}:jstream:*`]) {
     try {
       if (client.constructor.name === 'GlideClusterClient') {

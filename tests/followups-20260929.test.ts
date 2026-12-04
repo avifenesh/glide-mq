@@ -6,7 +6,7 @@
 import { afterAll, beforeAll, expect, it } from 'vitest';
 import { createCleanupClient, describeEachMode, flushQueue, waitFor } from './helpers/fixture';
 
-const { InfBoundary } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+const { InfBoundary } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
 const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 const { Worker } = require('../dist/worker') as typeof import('../src/worker');
 const { buildKeys, keyPrefix } = require('../dist/utils') as typeof import('../src/utils');

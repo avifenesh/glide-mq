@@ -20,7 +20,7 @@ Job queue for Node.js on Valkey/Redis Streams, with a Rust NAPI client and all q
 ## Quick Start
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 
@@ -126,7 +126,7 @@ console.log(result); // processor return value
 ### Serverless Producer (No EventEmitter Overhead)
 
 ```typescript
-import { Producer } from 'glide-mq';
+import { Producer } from '@avifen/glide-mq';
 const producer = new Producer('queue', { connection });
 await producer.add('job-name', data);
 await producer.close();
@@ -135,7 +135,7 @@ await producer.close();
 ### Graceful Shutdown
 
 ```typescript
-import { gracefulShutdown } from 'glide-mq';
+import { gracefulShutdown } from '@avifen/glide-mq';
 
 // Registers SIGTERM/SIGINT handlers. The handle is also a promise:
 // `await handle` resolves once a signal-triggered or manual shutdown finishes.
@@ -151,7 +151,7 @@ handle.dispose();
 ### Testing Without Valkey
 
 ```typescript
-import { TestQueue, TestWorker } from 'glide-mq/testing';
+import { TestQueue, TestWorker } from '@avifen/glide-mq/testing';
 const queue = new TestQueue('tasks');
 await queue.add('test-job', { key: 'value' });
 const worker = new TestWorker(queue, processor);

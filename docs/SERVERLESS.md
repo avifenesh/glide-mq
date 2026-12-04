@@ -1,6 +1,6 @@
 # Serverless / Edge Guide
 
-Lightweight enqueueing for AWS Lambda and other server-side runtimes where persistent connections are expensive or impossible. For edge runtimes without NAPI support, use the HTTP proxy pattern instead of importing `glide-mq` directly.
+Lightweight enqueueing for AWS Lambda and other server-side runtimes where persistent connections are expensive or impossible. For edge runtimes without NAPI support, use the HTTP proxy pattern instead of importing `@avifen/glide-mq` directly.
 
 ## Why Producer over Queue
 
@@ -19,7 +19,7 @@ Both use the **same FCALL functions** on the server - jobs created by `Producer`
 ## Quick Start
 
 ```typescript
-import { Producer } from 'glide-mq';
+import { Producer } from '@avifen/glide-mq';
 
 const producer = new Producer('emails', {
   connection: { addresses: [{ host: 'localhost', port: 6379 }] },
@@ -40,7 +40,7 @@ await producer.close();
 Use `ServerlessPool` to reuse connections across warm invocations:
 
 ```typescript
-import { serverlessPool } from 'glide-mq';
+import { serverlessPool } from '@avifen/glide-mq';
 
 const CONNECTION = {
   addresses: [{ host: process.env.VALKEY_HOST!, port: 6379 }],
@@ -189,7 +189,7 @@ Closes the owned connection. If an external `client` was provided, it is not clo
 ### `ServerlessPool`
 
 ```typescript
-import { serverlessPool, ServerlessPool } from 'glide-mq';
+import { serverlessPool, ServerlessPool } from '@avifen/glide-mq';
 
 // Use the module-level singleton
 const producer = serverlessPool.getProducer('queue', { connection });
@@ -212,7 +212,7 @@ await pool.closeAll();
 Use `createProxyServer()` when you need cross-language producers, request-reply, or SSE consumers from environments that should not host long-lived queue objects.
 
 ```typescript
-import { createProxyServer } from 'glide-mq/proxy';
+import { createProxyServer } from '@avifen/glide-mq/proxy';
 
 const proxy = createProxyServer({
   connection: CONNECTION,
@@ -251,7 +251,7 @@ The proxy now covers the main queue-management surface:
 
 See [Usage - Proxy Endpoints](./USAGE.md#proxy-endpoints) for the exact method/path table.
 
-- Add your own auth and rate limiting middleware before exposing the proxy publicly. `glide-mq/proxy` does not ship built-in auth.
+- Add your own auth and rate limiting middleware before exposing the proxy publicly. `@avifen/glide-mq/proxy` does not ship built-in auth.
 - Queue-wide SSE (`/queues/:name/events`) and broadcast SSE (`/broadcast/:name/events`) need `connection`, not only a shared `client`, because they allocate blocking readers.
 
 ## AI Primitives in Serverless

@@ -1,6 +1,6 @@
 import { randomBytes } from 'crypto';
-import { Batch, ClusterBatch } from '@glidemq/speedkey';
-import type { GlideClient, GlideClusterClient, GlideString } from '@glidemq/speedkey';
+import { Batch, ClusterBatch } from '@avifen/speedkey';
+import type { GlideClient, GlideClusterClient, GlideString } from '@avifen/speedkey';
 import type { JobOptions, JobUsage, Client, Serializer, SuspendOptions, SignalEntry } from './types';
 import { JSON_SERIALIZER } from './types';
 import type { QueueKeys } from './functions/index';

@@ -4,7 +4,7 @@
  * Note: ioredis client.eval is Redis EVAL command, not JS eval().
  */
 
-import { GlideClient } from '@glidemq/speedkey';
+import { GlideClient } from '@avifen/speedkey';
 import Redis from 'ioredis';
 import { GLIDE_CONNECTION, BULL_CONNECTION } from './utils';
 

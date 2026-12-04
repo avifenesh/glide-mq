@@ -3,7 +3,7 @@ import { afterAll, beforeAll, expect, it } from 'vitest';
 const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 const { buildKeys } = require('../dist/utils') as typeof import('../src/utils');
 const { CONSUMER_GROUP, promote } = require('../dist/functions/index') as typeof import('../src/functions/index');
-const { RequestError } = require('@glidemq/speedkey') as typeof import('@glidemq/speedkey');
+const { RequestError } = require('@avifen/speedkey') as typeof import('@avifen/speedkey');
 
 import { createCleanupClient, describeEachMode, flushQueue } from './helpers/fixture';
 

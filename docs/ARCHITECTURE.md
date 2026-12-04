@@ -511,7 +511,7 @@ glide-mq/
 │   │   ├── index.ts            # Lua library source (embedded as string) + FCALL wrappers
 │   │   └── glidemq.lua         # Lua source for the glidemq function library
 │   ├── proxy/
-│   │   ├── index.ts            # createProxyServer factory (glide-mq/proxy)
+│   │   ├── index.ts            # createProxyServer factory (@avifen/glide-mq/proxy)
 │   │   ├── routes.ts           # Express route handlers for all endpoints
 │   │   └── types.ts            # Proxy request/response type definitions
 │   ├── sandbox/

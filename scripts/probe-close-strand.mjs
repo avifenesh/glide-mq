@@ -8,8 +8,8 @@ const require = createRequire(wt + '/package.json');
 const { Queue } = require(wt + '/dist/queue');
 const { Worker } = require(wt + '/dist/worker');
 const { buildKeys } = require(wt + '/dist/utils');
-const { GlideClient, GlideClusterClient } = require(wt + '/node_modules/@glidemq/speedkey');
-const pkg = require(wt + '/node_modules/@glidemq/speedkey/package.json');
+const { GlideClient, GlideClusterClient } = require(wt + '/node_modules/@avifen/speedkey');
+const pkg = require(wt + '/node_modules/@avifen/speedkey/package.json');
 const MODES = {
   standalone: { addresses: [{ host: 'localhost', port: 6379 }] },
   cluster: { addresses: [{ host: '127.0.0.1', port: 7000 }], clusterMode: true },

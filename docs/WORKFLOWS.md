@@ -21,7 +21,7 @@
 `FlowProducer` enqueues a tree of parent and child jobs. Each level (a parent and its leaf children) is created in one atomic call. Nested sub-flows are separate calls made bottom-up, and in cluster mode leaf children in another queue are created and wired to the parent separately, so a failure part way can leave the lower levels created. A parent job only becomes runnable once **all** of its children have successfully completed; failed or dead-lettered children do not unblock the parent.
 
 ```typescript
-import { FlowProducer } from 'glide-mq';
+import { FlowProducer } from '@avifen/glide-mq';
 
 const flow = new FlowProducer({ connection });
 
@@ -107,7 +107,7 @@ const worker = new Worker(
 ### API
 
 ```typescript
-import { FlowProducer, dag } from 'glide-mq';
+import { FlowProducer, dag } from '@avifen/glide-mq';
 
 const flow = new FlowProducer({ connection });
 
@@ -145,7 +145,7 @@ Each **DAGNode** has:
 ### Example: Fan-in merge
 
 ```typescript
-import { dag } from 'glide-mq';
+import { dag } from '@avifen/glide-mq';
 
 // Three parallel data fetches, then one merge job
 const jobs = await dag(
@@ -170,7 +170,7 @@ const jobs = await dag(
 ### Example: Diamond dependency
 
 ```typescript
-import { dag } from 'glide-mq';
+import { dag } from '@avifen/glide-mq';
 
 // Job topology:
 //       A
@@ -243,7 +243,7 @@ const worker = new Worker(
 ### Example: dynamic fan-out
 
 ```typescript
-import { Queue, Worker } from 'glide-mq';
+import { Queue, Worker } from '@avifen/glide-mq';
 
 const connection = { addresses: [{ host: 'localhost', port: 6379 }] };
 const queue = new Queue('processing', { connection });
@@ -293,7 +293,7 @@ const worker = new Worker(
 Execute a list of jobs **sequentially**, specified in **reverse execution order** (the last element in the array runs first). Each step can read the previous step's result via `getChildrenValues()`.
 
 ```typescript
-import { chain } from 'glide-mq';
+import { chain } from '@avifen/glide-mq';
 
 // Execution order: download → parse → transform → upload
 await chain(
@@ -337,7 +337,7 @@ const worker = new Worker(
 Execute a list of jobs **in parallel**. A synthetic `__group__` parent waits for all children to complete.
 
 ```typescript
-import { group } from 'glide-mq';
+import { group } from '@avifen/glide-mq';
 
 await group(
   'tasks',
@@ -359,7 +359,7 @@ The `__group__` parent processor (if you define one) can collect results from al
 Run a group of jobs in parallel, then execute a **callback** job once all group members are done. The callback receives the group results.
 
 ```typescript
-import { chord } from 'glide-mq';
+import { chord } from '@avifen/glide-mq';
 
 await chord(
   'tasks',

@@ -190,7 +190,7 @@ describe('SKILL.md examples', () => {
   }, 15000);
 
   it('Testing Without Valkey (SKILL.md:145)', async () => {
-    // Import from glide-mq/testing
+    // Import from @avifen/glide-mq/testing
     const { TestQueue, TestWorker } = require('../../dist/testing');
 
     const queue = new TestQueue('tasks');

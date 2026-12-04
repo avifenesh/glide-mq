@@ -1,8 +1,8 @@
-import type { GlideClient, GlideClusterClient, ReadFrom, Field } from '@glidemq/speedkey';
+import type { GlideClient, GlideClusterClient, ReadFrom, Field } from '@avifen/speedkey';
 
 export type Client = GlideClient | GlideClusterClient;
 
-export type { ReadFrom } from '@glidemq/speedkey';
+export type { ReadFrom } from '@avifen/speedkey';
 
 /** Standard password-based credentials. */
 export interface PasswordCredentials {

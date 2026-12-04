@@ -7,7 +7,7 @@ Step jobs let you pause an active job mid-processor and resume it later. The sam
 Use `job.moveToDelayed(timestampMs, nextStep?)` inside a processor when the same logical job should sleep and resume later instead of completing.
 
 ```typescript
-import { Worker } from 'glide-mq';
+import { Worker } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'drip-campaign',
@@ -48,7 +48,7 @@ When `moveToDelayed` is called:
 A parent processor can spawn child jobs at runtime, then call `job.moveToWaitingChildren()` to pause until all children complete. When the last child finishes, the parent resumes and the processor is invoked again.
 
 ```typescript
-import { Queue, Worker, FlowProducer, WaitingChildrenError } from 'glide-mq';
+import { Queue, Worker, FlowProducer, WaitingChildrenError } from '@avifen/glide-mq';
 
 const parentWorker = new Worker(
   'orchestrator',
@@ -118,7 +118,7 @@ const worker = new Worker(
 `DelayedError` is the error class thrown internally by `moveToDelayed()`. You can throw it manually for advanced control:
 
 ```typescript
-import { DelayedError } from 'glide-mq';
+import { DelayedError } from '@avifen/glide-mq';
 
 const worker = new Worker(
   'manual',

@@ -14,7 +14,7 @@
  */
 import { it, expect, beforeAll, afterAll, vi } from 'vitest';
 import { describeEachMode, createCleanupClient, flushQueue } from './helpers/fixture';
-import { RequestError } from '@glidemq/speedkey';
+import { RequestError } from '@avifen/speedkey';
 
 const { buildKeys } = require('../dist/utils') as typeof import('../src/utils');
 const { popLists } = require('../dist/functions/index') as typeof import('../src/functions/index');
