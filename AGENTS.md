@@ -2,9 +2,9 @@
 
 - glide-mq: Message queue library for Node.js built on Valkey/Redis using valkey-glide native client
 - Language: TypeScript, Rust core (via NAPI bindings)
-- Status: v0.20.0 - High-performance MQ with AI-native primitives.
-- Client: @glidemq/speedkey (npm) - valkey-glide with direct NAPI bindings
-- Dashboard: @glidemq/dashboard (separate repo) - Express middleware
+- Status: v0.20.1 - High-performance MQ with AI-native primitives.
+- Client: @avifen/speedkey (npm) - valkey-glide with direct NAPI bindings
+- Dashboard: @avifen/glidemq-dashboard (separate repo) - Express middleware
 - Repos: github.com/avifenesh/glide-mq, github.com/avifenesh/speedkey, github.com/avifenesh/glidemq-dashboard
 - Research guides in agent-knowledge/ (gitignored)
 
@@ -76,7 +76,7 @@
 - `npx vitest run tests/search.test.ts` - search feature tests
 - `npx vitest run tests/testing-mode.test.ts` - in-memory testing mode (no Valkey needed)
 - `npm run bench` - run benchmarks vs BullMQ
-- Import `{ TestQueue, TestWorker }` from `glide-mq/testing` for in-memory testing (no Valkey needed)
+- Import `{ TestQueue, TestWorker }` from `@avifen/glide-mq/testing` for in-memory testing (no Valkey needed)
 
 <end-reminder>
 

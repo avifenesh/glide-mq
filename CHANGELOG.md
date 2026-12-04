@@ -8,13 +8,23 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ## [Unreleased]
 
+## [0.20.1] - 2026-12-04
+
 ### Changed
 
+- **The npm package is now `@avifen/glide-mq`.** The npm account that owns `glide-mq` cannot publish, so `glide-mq` stays at 0.20.0 and releases continue under the `@avifen` scope from this version. Install `@avifen/glide-mq` and change imports from `'glide-mq'`, `'glide-mq/testing'` and `'glide-mq/proxy'` to `'@avifen/glide-mq'`, `'@avifen/glide-mq/testing'` and `'@avifen/glide-mq/proxy'`. The API, the Valkey key layout, the server function library (version 136) and the OpenTelemetry span and attribute names (`glide-mq.*`) are unchanged.
+- The client dependency moves from `@glidemq/speedkey` `^0.4.2` to `@avifen/speedkey` `^0.4.3`, the client's first release under its new npm name. Code that imports the client directly, for example `GlideClient` for a shared connection, imports it from `@avifen/speedkey`.
 - Type-check and build with the TypeScript 7.0 native compiler (`typescript@7.0.2`, installed as `@typescript/native`). TypeScript 7.0 ships no compiler API, so `typescript` now resolves to `@typescript/typescript6` for typescript-eslint, which moves to `^8.58.0`, the first range that accepts TypeScript 6.0. The emitted JavaScript and declaration files are unchanged. Development-only; runtime dependencies are unchanged.
 
 ### Security
 
 - Update the development-only `cross-spawn` lockfile entry from 7.0.6 to 7.1.2 for GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files, critical). `eslint` is its only parent; runtime dependencies are unchanged.
+- Override the development-only `minimatch` to `^11.0.1` for GHSA-g3hv-75wg-m249; the lockfile resolves 11.0.10. `eslint` and `typescript-eslint` pin `^10`. Runtime dependencies are unchanged.
+
+### Documentation
+
+- The scheduler skill reference covers `Queue.getRepeatableJobsBounded()` and its fail-closed contract. (#348)
+- The docs name the framework packages by their `@avifen` names: `@avifen/glidemq-dashboard`, `@avifen/glidemq-fastify`, `@avifen/glidemq-hapi`, `@avifen/glidemq-hono` and `@avifen/glidemq-nestjs`. They publish under those names after this release.
 
 ## [0.20.0] - 2026-10-24
 
