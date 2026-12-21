@@ -12,6 +12,10 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 - Type-check and build with the TypeScript 7.0 native compiler (`typescript@7.0.2`, installed as `@typescript/native`). TypeScript 7.0 ships no compiler API, so `typescript` now resolves to `@typescript/typescript6` for typescript-eslint, which moves to `^8.58.0`, the first range that accepts TypeScript 6.0. The emitted JavaScript and declaration files are unchanged. Development-only; runtime dependencies are unchanged.
 
+### Fixed
+
+- Ordered jobs no longer stay parked in an idle group after more than 128 consecutive debounce replacements. An activation that parks behind the ordering gate now promotes an already eligible parked job, and a skip-marker advance that reaches its 128-step cap is continued by the scheduler. Server function library version 137. (#356)
+
 ### Security
 
 - Update the development-only `cron-parser` from 4.9.0 to 5.10.7 and `bullmq` from 5.76.6 to 6.9 for GHSA-r9w7-75q6-r884 (heap exhaustion while expanding a cron field, medium). `cron-parser` is the oracle of the cron syntax test and `bullmq` is the other side of the benchmarks; runtime dependencies are unchanged.

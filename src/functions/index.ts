@@ -135,7 +135,9 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 135: terminal stalled failure (reclaimStalled, reclaimStalledListJobs) applies the job's
 //   removeOnFail retention like glidemq_fail; broadcast jobs keep their hash.
 // Version 136: bounded scheduler inventory atomically checks HLEN before HGETALL.
-export const LIBRARY_VERSION = '136';
+// Version 137: an ordering gate that parks a job promotes an already eligible parked head, and a skip-marker
+//   advance that stops at MAX_SKIP_ADVANCE_STEPS registers the group in ratelimited so the scheduler continues it.
+export const LIBRARY_VERSION = '137';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

@@ -153,6 +153,14 @@ local function advancePastSkips(groupHashKey, nextSeq)
   return nextSeq
 end
 
+-- advancePastSkips stopped at its step cap: let the scheduler continue on its next
+-- pass. NX keeps the resume time of a group that is already rate limited.
+local function continueSkipsLater(prefix, groupHashKey, gk, nextSeq, now)
+  if redis.call('HEXISTS', groupHashKey, 'skip:' .. tostring(nextSeq)) == 1 then
+    redis.call('ZADD', prefix .. 'ratelimited', 'NX', tonumber(now) or 0, gk)
+  end
+end
+
 -- A deleted ordered job can remain in groupq. Advancing only the group's
 -- admission frontier lets its successor reach the stream, but the worker also
 -- waits on orderdone:<orderingKey>. Advance both frontiers together.
@@ -520,6 +528,8 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
         if jobSeq > nextSeq then
           -- Future job: put back and stop promoting
           redis.call('ZADD', waitListKey, jobSeq, nextJobId)
+          -- A promoted job continues the advance when it releases its slot.
+          if promoted == 0 then continueSkipsLater(prefix, groupHashKey, gk, nextSeq, now) end
           break
         end
       end
@@ -532,17 +542,35 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
   end
 end
 
--- Wake a successor after closing a non-running ordering hole unless a group
--- rate-limit pause is still active. The release helper is iterative and
--- bounded, so this does not recurse through consecutive oversized heads.
-local function closeOrderingHoleAndPromote(jobKey, jobId, now)
-  closeOrderingHole(jobKey, jobId, now)
-  local gk = redis.call('HGET', jobKey, 'groupKey')
-  if not gk or gk == '' then return end
+-- Promote parked jobs without releasing a slot, unless a group rate-limit
+-- pause is still active.
+local function promoteParked(jobKey, jobId, now, gk)
   local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
   local resumeAt = tonumber(redis.call('ZSCORE', prefix .. 'ratelimited', gk)) or 0
   if resumeAt > now then return end
   releaseGroupSlotAndPromote(jobKey, jobId, now, gk, true)
+end
+
+-- Wake a successor after closing a non-running ordering hole. The release
+-- helper is iterative and bounded, so this does not recurse through
+-- consecutive oversized heads.
+local function closeOrderingHoleAndPromote(jobKey, jobId, now)
+  closeOrderingHole(jobKey, jobId, now)
+  local gk = redis.call('HGET', jobKey, 'groupKey')
+  if not gk or gk == '' then return end
+  promoteParked(jobKey, jobId, now, gk)
+end
+
+-- An ordering gate just parked jobId behind nextSeq. No job may be running in the
+-- group, so no release would follow: hand off to a parked head that is already
+-- eligible, and keep consuming skip markers when the gate stopped at the step cap.
+local function wakeAfterOrderedPark(jobKey, jobId, now, gk, groupHashKey, waitListKey, nextSeq)
+  local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
+  if (tonumber(head[2]) or 0) > nextSeq and
+     redis.call('HEXISTS', groupHashKey, 'skip:' .. tostring(nextSeq)) == 0 then
+    return
+  end
+  promoteParked(jobKey, jobId, now, gk)
 end
 
 -- Extract the queue's hash tag from a queue prefix. The configured prefix may
@@ -1572,6 +1600,10 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
               local priScore = priOrdSeq > 0 and priOrdSeq or tonumber(priJobId) or 0
               redis.call('ZADD', priWaitListKey, priScore, priJobId)
               redis.call('HSET', priJobKey, 'state', 'group-waiting')
+              if priOrdSeq > 0 and priNextSeq > 0 and priOrdSeq > priNextSeq then
+                wakeAfterOrderedPark(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
+                  priGroupHashKey, priWaitListKey, priNextSeq)
+              end
             else
               local priTbCapacity = tonumber(priGrp.tbCapacity) or 0
               local priTbBlocked = false
@@ -1779,6 +1811,8 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
         redis.call('XDEL', streamKey, nextEntryId)
         redis.call('ZADD', nextWaitListKey, nextJobOrderingSeq, nextJobId)
         redis.call('HSET', nextJobKey, 'state', 'group-waiting')
+        wakeAfterOrderedPark(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
+          nextGroupHashKey, nextWaitListKey, nextExpectedSeq)
         return {'NEXT_NONE', jobId}
       end
       nextReturning = (nextExpectedSeq > 0 and nextJobOrderingSeq < nextExpectedSeq)
@@ -2966,6 +3000,7 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
           if prNextSeq > 0 then
             if jobSeq > prNextSeq then
               redis.call('ZADD', waitListKey, jobSeq, nextJobId)
+              if groupPromoted == 0 then continueSkipsLater(prefix, groupHashKey, gk, prNextSeq, now) end
               break
             end
           end
@@ -3163,6 +3198,7 @@ local function moveToActiveClaim(keys, args)
         end
         redis.call('ZADD', waitListKey, jobOrderingSeq, jobId)
         redis.call('HSET', jobKey, 'state', 'group-waiting')
+        wakeAfterOrderedPark(jobKey, jobId, ts, groupKey, groupHashKey, waitListKey, nextSeq)
         return 'GROUP_ORDERED'
       end
       isReturningStepJob = (nextSeq > 0 and jobOrderingSeq < nextSeq)

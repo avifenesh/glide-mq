@@ -10,7 +10,7 @@ const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 const { Worker } = require('../dist/worker') as typeof import('../src/worker');
 const { buildKeys } = require('../dist/utils') as typeof import('../src/utils');
 
-import { describeEachMode, createCleanupClient, flushQueue } from './helpers/fixture';
+import { describeEachMode, createCleanupClient, flushQueue, waitFor } from './helpers/fixture';
 
 describeEachMode('Deduplication - simple mode', (CONNECTION) => {
   const Q = 'test-dedup-simple-' + Date.now();
@@ -474,6 +474,92 @@ describeEachMode('Deduplication - debounce + ordering (skip marker)', (CONNECTIO
     await flushQueue(cleanupClient, Q2);
 
     expect(completed.filter((id) => allJobIds.has(id))).toHaveLength(3);
+  }, 20000);
+
+  // Issue #356: one call consumes at most 128 skip markers. A longer run must not
+  // leave an eligible job parked in groupq while the group is idle.
+  async function addDebounced(q: InstanceType<typeof Queue>, count: number, concurrency: number) {
+    let last: any;
+    for (let i = 0; i < count; i++) {
+      last = await q.add(
+        'task',
+        { i },
+        {
+          // Replaced adds stay delayed, so a running worker cannot pick one up mid-burst.
+          delay: i < count - 1 ? 60_000 : 0,
+          priority: 10,
+          ordering: { key: 'g', concurrency },
+          deduplication: { id: 'burst', mode: 'debounce' },
+        },
+      );
+    }
+    return last;
+  }
+
+  it.each([129, 130, 400])(
+    'runs the survivor and its successor after %i debounced adds',
+    async (count) => {
+      const Q3 = `test-dedup-skip-cap-${count}-${Date.now()}`;
+      const q = new Queue(Q3, { connection: CONNECTION });
+      const processed: string[] = [];
+      let worker: InstanceType<typeof Worker> | undefined;
+      try {
+        const survivor = await addDebounced(q, count, 10);
+        const next = await q.add(
+          'task',
+          { v: 'next' },
+          { priority: 10, ordering: { key: 'g', concurrency: 10 }, deduplication: { id: 'other', mode: 'debounce' } },
+        );
+        worker = new Worker(Q3, async (job: any) => void processed.push(job.id), {
+          connection: CONNECTION,
+          blockTimeout: 100,
+          promotionInterval: 200,
+        });
+        worker.on('error', () => {});
+        await waitFor(() => processed.length === 2, 5000, 25);
+        expect(processed).toEqual([survivor.id, next!.id]);
+      } finally {
+        await worker?.close(true);
+        await q.close();
+        await flushQueue(cleanupClient, Q3);
+      }
+    },
+    20000,
+  );
+
+  it('continues past the skip cap after the last active job releases its slot', async () => {
+    const Q3 = `test-dedup-skip-release-${Date.now()}`;
+    const q = new Queue(Q3, { connection: CONNECTION });
+    const k = buildKeys(Q3);
+    const processed: string[] = [];
+    let survivorId = '';
+    let worker: InstanceType<typeof Worker> | undefined;
+    try {
+      const first = await q.add('task', {}, { ordering: { key: 'g', concurrency: 1 } });
+      worker = new Worker(
+        Q3,
+        async (job: any) => {
+          if (job.id === first!.id) {
+            // The burst lands behind this running job, which holds the only slot until the survivor is parked.
+            survivorId = (await addDebounced(q, 400, 1)).id;
+            await waitFor(
+              async () => String(await cleanupClient.hget(k.job(survivorId), 'state')) === 'group-waiting',
+              5000,
+              25,
+            );
+          }
+          processed.push(job.id);
+        },
+        { connection: CONNECTION, concurrency: 2, blockTimeout: 100, promotionInterval: 200 },
+      );
+      worker.on('error', () => {});
+      await waitFor(() => processed.length === 2, 10_000, 25);
+      expect(processed).toEqual([first!.id, survivorId]);
+    } finally {
+      await worker?.close(true);
+      await q.close();
+      await flushQueue(cleanupClient, Q3);
+    }
   }, 20000);
 });
 
