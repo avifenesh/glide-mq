@@ -15,6 +15,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 ### Fixed
 
 - Ordered jobs no longer stay parked in an idle group after more than 128 consecutive debounce replacements. An activation that parks behind the ordering gate now promotes an already eligible parked job, and a skip-marker advance that reaches its 128-step cap is continued by the scheduler. Server function library version 137. (#356)
+- A job parked behind an ordering predecessor now starts as soon as that predecessor starts, when the group has free concurrency. Before, it waited for the predecessor to finish, and stayed parked while the predecessor was suspended or waiting for children. Server function library version 138.
 
 ### Security
 

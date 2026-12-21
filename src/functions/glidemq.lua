@@ -573,6 +573,22 @@ local function wakeAfterOrderedPark(jobKey, jobId, now, gk, groupHashKey, waitLi
   promoteParked(jobKey, jobId, now, gk)
 end
 
+-- Activating jobId moved nextSeq forward, so a successor parked by the ordering gate
+-- may now be eligible. Promote it here: this job can hold its slot indefinitely
+-- (suspend, waiting-children), so its release is not a timely wake-up. Call it after
+-- the activation has updated active and nextSeq.
+local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
+  if maxConc > 0 and active >= maxConc then return end
+  local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
+  if not head[1] then return end
+  local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
+  if tonumber(head[2]) > nextSeq and
+     redis.call('HEXISTS', prefix .. 'group:' .. gk, 'skip:' .. tostring(nextSeq)) == 0 then
+    return
+  end
+  promoteParked(jobKey, jobId, now, gk)
+end
+
 -- Extract the queue's hash tag from a queue prefix. The configured prefix may
 -- itself contain braces, so only the final tag is the queue name.
 local function extractQueueTag(queuePrefix)
@@ -1674,6 +1690,8 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
                 if priOrdSeq > 0 and not priReturning then
                   redis.call('HSET', priGroupHashKey, 'nextSeq', tostring(priOrdSeq + 1))
                   redis.call('ZREM', priWaitListKey, priJobId)
+                  promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
+                    priWaitListKey, priOrdSeq + 1, priActive + 1, priMaxConc)
                 end
                 local priJobFields = redis.call('HGETALL', priJobKey)
                 incrListActive(prefix .. 'list-active', {priJobId})
@@ -1904,6 +1922,8 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
     if nextJobOrderingSeq > 0 and not nextReturning then
       redis.call('HSET', nextGroupHashKey, 'nextSeq', tostring(nextJobOrderingSeq + 1))
       redis.call('ZREM', nextWaitListKey, nextJobId)
+      promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
+        nextWaitListKey, nextJobOrderingSeq + 1, nextActive + 1, nextMaxConc)
     end
   end
   redis.call('HSET', nextJobKey, 'state', 'active', 'processedOn', tostring(timestamp), 'lastActive', tostring(timestamp), 'listSourced', '0')
@@ -3300,6 +3320,9 @@ local function moveToActiveClaim(keys, args)
       end
       -- Remove from groupq in case job was parked earlier and re-delivered via priority list
       redis.call('ZREM', waitListKey, jobId)
+      if not isReturningStepJob then
+        promoteSuccessorAfterActivation(jobKey, jobId, ts, groupKey, waitListKey, jobOrderingSeq + 1, active + 1, maxConc)
+      end
     end
   end
   -- A stream claim carries an entryId; list claims (popLists/rpopAndReserve) do not.

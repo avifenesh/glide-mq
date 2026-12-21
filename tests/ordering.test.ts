@@ -881,4 +881,86 @@ describeEachMode('Per-key ordering', (CONNECTION) => {
     await q.close();
     await flushQueue(cleanupClient, Q2);
   }, 15000);
+
+  // B (seq 2) reaches a worker before A (seq 1) and parks. Once A starts, B is next in
+  // line and must not wait for A to finish while the group has free slots.
+  it('runs a parked successor beside its predecessor when the group has free slots', async () => {
+    const Q2 = `${Q}-wake-beside`;
+    const k = buildKeys(Q2);
+    const q = new Queue(Q2, { connection: CONNECTION });
+    const ordering = { key: 'g', concurrency: 2 };
+    let bRan = false;
+    let bRanBesideA = false;
+    let worker: InstanceType<typeof Worker> | undefined;
+    try {
+      const a = await q.add('A', {}, { delay: 60_000, ordering });
+      const b = await q.add('B', {}, { ordering });
+      worker = new Worker(
+        Q2,
+        async (job: any) => {
+          if (job.name === 'B') {
+            bRan = true;
+            return;
+          }
+          await waitFor(() => bRan, 3000, 25);
+          bRanBesideA = true;
+        },
+        { connection: CONNECTION, concurrency: 2, blockTimeout: 100, promotionInterval: 100 },
+      );
+      worker.on('error', () => {});
+      await waitFor(async () => String(await cleanupClient.hget(k.job(b!.id), 'state')) === 'group-waiting', 5000, 25);
+      await a!.promote();
+      await waitFor(() => bRanBesideA, 5000, 25);
+    } finally {
+      await worker?.close(true);
+      await q.close();
+      await flushQueue(cleanupClient, Q2);
+    }
+  }, 15000);
+
+  it.each([
+    ['a worker claim', false, 0],
+    ['fetch-next from the stream', true, 0],
+    ['fetch-next from the priority list', true, 5],
+  ])(
+    'runs a parked successor after its predecessor suspends, activated by %s',
+    async (_path, viaFetchNext, priority) => {
+      const Q2 = `${Q}-wake-suspend-${viaFetchNext}-${priority}`;
+      const k = buildKeys(Q2);
+      const q = new Queue(Q2, { connection: CONNECTION });
+      const ordering = { key: 'g', concurrency: 2 };
+      const processed: string[] = [];
+      let worker: InstanceType<typeof Worker> | undefined;
+      try {
+        const a = await q.add('A', {}, { delay: 60_000, priority, ordering });
+        const b = await q.add('B', {}, { ordering });
+        worker = new Worker(
+          Q2,
+          async (job: any) => {
+            processed.push(job.name);
+            // Completing this job fetches A in the same call.
+            if (job.name === 'trigger') await a!.promote();
+            if (job.name === 'A') await job.suspend();
+          },
+          { connection: CONNECTION, concurrency: 1, blockTimeout: 100, promotionInterval: 100 },
+        );
+        worker.on('error', () => {});
+        await waitFor(
+          async () => String(await cleanupClient.hget(k.job(b!.id), 'state')) === 'group-waiting',
+          5000,
+          25,
+        );
+        if (viaFetchNext) await q.add('trigger', {});
+        else await a!.promote();
+        await waitFor(() => processed.includes('B'), 5000, 25);
+        expect(processed).toEqual(viaFetchNext ? ['trigger', 'A', 'B'] : ['A', 'B']);
+        expect(String(await cleanupClient.hget(k.job(a!.id), 'state'))).toBe('suspended');
+      } finally {
+        await worker?.close(true);
+        await q.close();
+        await flushQueue(cleanupClient, Q2);
+      }
+    },
+    15000,
+  );
 });
