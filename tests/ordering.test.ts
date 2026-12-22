@@ -963,4 +963,45 @@ describeEachMode('Per-key ordering', (CONNECTION) => {
     },
     15000,
   );
+
+  it('removing ordered jobs leaves no skip marker that nextSeq has already passed', async () => {
+    const Q2 = `${Q}-stale-skips`;
+    const k = buildKeys(Q2);
+    const q = new Queue(Q2, { connection: CONNECTION });
+    const ordering = { key: 'g', concurrency: 1 };
+    const processed: string[] = [];
+    const skipMarkers = async () =>
+      (await cleanupClient.hgetall(k.group('g')))
+        .map((f: any) => String(f.field))
+        .filter((f: string) => f.startsWith('skip:'));
+    let worker: InstanceType<typeof Worker> | undefined;
+    try {
+      const finished = [await q.add('a', {}, { ordering }), await q.add('b', {}, { ordering })];
+      const neverRuns = await q.add('c', {}, { delay: 60_000, ordering });
+      worker = new Worker(Q2, async (job: any) => void processed.push(job.name), {
+        connection: CONNECTION,
+        blockTimeout: 100,
+      });
+      worker.on('error', () => {});
+      await waitFor(
+        async () => String(await cleanupClient.hget(k.job(finished[1]!.id), 'state')) === 'completed',
+        5000,
+        25,
+      );
+
+      for (const job of finished) await job!.remove();
+      expect(await skipMarkers()).toEqual([]);
+
+      // A job that never ran still needs its marker, or its successor would never start.
+      await neverRuns!.remove();
+      expect(await skipMarkers()).toEqual(['skip:3']);
+      await q.add('d', {}, { ordering });
+      await waitFor(() => processed.includes('d'), 5000, 25);
+      expect(await skipMarkers()).toEqual([]);
+    } finally {
+      await worker?.close(true);
+      await q.close();
+      await flushQueue(cleanupClient, Q2);
+    }
+  }, 15000);
 });

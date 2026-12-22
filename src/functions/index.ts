@@ -138,7 +138,8 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 137: an ordering gate that parks a job promotes an already eligible parked head, and a skip-marker
 //   advance that stops at MAX_SKIP_ADVANCE_STEPS registers the group in ratelimited so the scheduler continues it.
 // Version 138: activating an ordered job promotes a parked successor that became eligible when the group has free slots.
-export const LIBRARY_VERSION = '138';
+// Version 139: closeOrderingHole writes no skip marker for a sequence that nextSeq has already passed.
+export const LIBRARY_VERSION = '139';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

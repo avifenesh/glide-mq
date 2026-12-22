@@ -370,7 +370,11 @@ local function closeOrderingHole(jobKey, jobId, now)
   local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
   local groupHashKey = groupHashKey(prefix, gk)
   migrateLegacyReturningSlots(prefix, gk)
-  redis.call('HSET', groupHashKey, 'skip:' .. tostring(orderingSeq), '1')
+  -- advancePastSkips only looks at nextSeq and later, so a marker for a job that
+  -- already ran would stay in the group hash forever.
+  if orderingSeq >= (tonumber(redis.call('HGET', groupHashKey, 'nextSeq')) or 0) then
+    redis.call('HSET', groupHashKey, 'skip:' .. tostring(orderingSeq), '1')
+  end
   redis.call('ZREM', returningSlotsKey(prefix, gk), jobId)
   if redis.call('HDEL', jobKey, 'retainedSlot') == 1 then
     local active = tonumber(redis.call('HGET', groupHashKey, 'active')) or 0
