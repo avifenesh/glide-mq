@@ -199,7 +199,7 @@ await queue.removeJobScheduler('cleanup');
 
 ### Cron syntax
 
-Patterns use the standard 5 fields, `minute hour day-of-month month day-of-week`, or 6 fields with a leading `second`. Each field accepts `*`, numbers, ranges (`1-5`), steps (`*/15`, `10-40/10`, `5/15` = from 5 to the end of the field) and lists (`1,15`). Patterns run in UTC unless `tz` is set. The syntax is a superset of cron-parser 4.9, the parser BullMQ 5 uses; a test compares it with cron-parser 5.10 (BullMQ 6) over 44 patterns in 4 timezones.
+Patterns use the standard 5 fields, `minute hour day-of-month month day-of-week`, or 6 fields with a leading `second`. Each field accepts `*`, numbers, ranges (`1-5`), steps (`*/15`, `10-40/10`, `5/15` = from 5 to the end of the field) and lists (`1,15`). Patterns run in UTC unless `tz` is set. The field syntax is a superset of cron-parser 4.9, the parser BullMQ 5 uses; a test compares it with cron-parser 5.10 (BullMQ 6) over 48 patterns in 4 timezones.
 
 - **Names**: `JAN`-`DEC` in the month field, `SUN`-`SAT` in the day-of-week field, case-insensitive, in values, ranges, steps and lists: `0 9 * * MON-FRI`, `0 0 1 JAN-MAR/2 *`.
 - **Day-of-week**: `0`-`7`, where both `0` and `7` are Sunday (`5-7` is Friday to Sunday).

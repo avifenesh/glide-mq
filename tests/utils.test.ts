@@ -690,12 +690,6 @@ describe('nextCronOccurrence extended syntax', () => {
  * list and are covered by the explicit tests above:
  * - W and LW: cron-parser rejects W.
  * - '#' combined with ',' (e.g. '1#2,5L'): cron-parser rejects the list.
- * - '#' with a restricted day-of-month (e.g. '0 0 15 * 1#2'): cron-parser
- *   applies the nth-week filter to the day-of-month match as well.
- * - Day-of-week ranges that end in 7 ('0-7', '1-7'): cron-parser counts the
- *   8-value field as unrestricted; we treat only '*' and '?' as unrestricted.
- * - Day-of-month ranges that cover a short month ('1-30'): cron-parser treats
- *   the field as unrestricted in months of that length; we require 1-31.
  */
 describe('nextCronOccurrence agrees with cron-parser', () => {
   const ZONES = ['UTC', 'America/New_York', 'Europe/Berlin', 'Australia/Lord_Howe'];
@@ -750,6 +744,11 @@ describe('nextCronOccurrence agrees with cron-parser', () => {
     '0 0 * * MON#2',
     '0 0 L * 1',
     '0 0 1,L * *',
+    // restricted day fields that cron-parser 4.9 read differently
+    '0 0 15 * 1#2',
+    '0 0 5 * 0-7',
+    '0 0 5 * 1-7',
+    '0 0 1-30 * 1',
   ];
   const SAMPLES_PER_ZONE = 30;
   const RANGE_START = Date.UTC(2024, 0, 1);
