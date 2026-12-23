@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { gzipSync } from 'zlib';
-import { parseExpression } from 'cron-parser';
+import { CronExpressionParser } from 'cron-parser';
 import {
   nextCronOccurrence,
   validateTimezone,
@@ -676,7 +676,7 @@ describe('nextCronOccurrence extended syntax', () => {
 });
 
 /**
- * Oracle: cron-parser 4.9.0, the parser BullMQ uses. Every pattern below is
+ * Oracle: cron-parser 5.10.7, the parser BullMQ 6 uses. Every pattern below is
  * evaluated from many start instants in UTC and three DST zones and must give
  * the same next occurrence. Samples are skipped only where cron-parser's
  * documented semantics differ from ours:
@@ -688,7 +688,7 @@ describe('nextCronOccurrence extended syntax', () => {
  *   is pinned by the explicit tests above.
  * Patterns cron-parser cannot express or reads differently are not in the
  * list and are covered by the explicit tests above:
- * - W and LW: cron-parser 4.9 rejects W.
+ * - W and LW: cron-parser rejects W.
  * - '#' combined with ',' (e.g. '1#2,5L'): cron-parser rejects the list.
  * - '#' with a restricted day-of-month (e.g. '0 0 15 * 1#2'): cron-parser
  *   applies the nth-week filter to the day-of-month match as well.
@@ -816,7 +816,7 @@ describe('nextCronOccurrence agrees with cron-parser', () => {
       }
       for (const start of starts) {
         const ours = nextCronOccurrence(pattern, start, tz === 'UTC' ? undefined : tz);
-        const theirs = parseExpression(pattern, { currentDate: new Date(start), tz })
+        const theirs = CronExpressionParser.parse(pattern, { currentDate: new Date(start), tz })
           .next()
           .getTime();
         if (tz !== 'UTC' && [start, ours, theirs].some((t) => nearTransition(t, tz))) {

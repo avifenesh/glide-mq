@@ -14,6 +14,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 
 ### Security
 
+- Update the development-only `cron-parser` from 4.9.0 to 5.10.7 and `bullmq` from 5.76.6 to 6.9 for GHSA-r9w7-75q6-r884 (heap exhaustion while expanding a cron field, medium). `cron-parser` is the oracle of the cron syntax test and `bullmq` is the other side of the benchmarks; runtime dependencies are unchanged.
 - Update the development-only `cross-spawn` lockfile entry from 7.0.6 to 7.1.2 for GHSA-ghv9-86vm-4v8m (command injection on Windows when spawning batch files, critical). `eslint` is its only parent; runtime dependencies are unchanged.
 
 ## [0.20.0] - 2026-10-24
