@@ -4,7 +4,7 @@
  *
  * Run: npx vitest run tests/lost-list-claim.test.ts
  */
-import { it, expect, beforeAll, afterAll } from 'vitest';
+import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { describeEachMode, createCleanupClient, flushQueue, waitFor } from './helpers/fixture';
 
 const { Queue } = require('../dist/queue') as typeof import('../src/queue');
@@ -78,6 +78,92 @@ describeEachMode('List job claimed by a worker that died before activating it', 
       expect(await fns.popLists(client, k, 1)).toEqual([]);
       await sweep(k, now + 2 * LOCK);
       expect(await fns.popLists(client, k, 1)).toEqual([job!.id]);
+    });
+  });
+
+  it('gives a claim its full lock duration after the job ran and stalled', async () => {
+    await withQueue('ran', async (q, k) => {
+      const job = await q.add('job', {}, { lifo: true });
+      const now = Date.now();
+      await fns.popLists(client, k, 1);
+      await sweep(k, now);
+      await fns.moveToActive(client, k, job!.id, now, k.stream, '', fns.CONSUMER_GROUP);
+      await sweep(k, now + LOCK);
+      expect(await fns.popLists(client, k, 1)).toEqual([job!.id]);
+      await sweep(k, now + LOCK + 1);
+      expect(await fns.popLists(client, k, 1)).toEqual([]);
+    });
+  });
+
+  // The worker that popped the job was only slow. The sweep gave its reservation back already.
+  describe('when the first worker comes back late', () => {
+    const activate = (k: ReturnType<typeof buildKeys>, id: string) =>
+      fns.moveToActive(client, k, id, Date.now(), k.stream, '', fns.CONSUMER_GROUP);
+    const claims = async (k: ReturnType<typeof buildKeys>) =>
+      [...(await client.smembers(k.listActiveIds))].map(String).sort();
+    // What the worker does with a claim it cannot run.
+    const release = (k: ReturnType<typeof buildKeys>) => client.decrBy(k.listActive, 1);
+
+    async function loseClaim(q: InstanceType<typeof Queue>, k: ReturnType<typeof buildKeys>) {
+      const job = await q.add('job', {}, { lifo: true });
+      const now = Date.now();
+      expect(await fns.popLists(client, k, 1)).toEqual([job!.id]);
+      await sweep(k, now);
+      await sweep(k, now + LOCK);
+      return job!;
+    }
+
+    it('keeps the claim of the second worker', async () => {
+      await withQueue('late-stale', async (q, k) => {
+        const job = await loseClaim(q, k);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+        expect(typeof (await activate(k, job.id))).toBe('object');
+        expect(await activate(k, job.id)).toBe('STALE');
+        await release(k);
+        expect(await listActive(k)).toBe(1);
+        expect(await claims(k)).toEqual([job.id]);
+        // The second worker dies too: the job still comes back.
+        await sweep(k, Date.now() + LOCK);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+      });
+    });
+
+    it('counts its claim again when it starts the job first', async () => {
+      await withQueue('late-first', async (q, k) => {
+        const job = await loseClaim(q, k);
+        expect(typeof (await activate(k, job.id))).toBe('object');
+        expect(await listActive(k)).toBe(1);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+        expect(await activate(k, job.id)).toBe('STALE');
+        await release(k);
+        expect(await listActive(k)).toBe(1);
+        expect(await claims(k)).toEqual([job.id]);
+      });
+    });
+
+    it('does not take the counter below zero when the job is gone', async () => {
+      await withQueue('late-gone', async (q, k) => {
+        const job = await loseClaim(q, k);
+        await job.remove();
+        expect(await activate(k, job.id)).toBeNull();
+        await release(k);
+        expect(await listActive(k)).toBe(0);
+      });
+    });
+  });
+
+  it('repairs a list-active counter that is lower than the claims', async () => {
+    await withQueue('low', async (q, k) => {
+      const job = await q.add('job', {}, { lifo: true });
+      await fns.popLists(client, k, 1);
+      await fns.moveToActive(client, k, job!.id, Date.now(), k.stream, '', fns.CONSUMER_GROUP);
+      await client.set(k.listActive, '-1');
+      await fns.healListActive(client, k);
+      expect(await listActive(k)).toBe(1);
+      await fns.completeJob(client, k, job!.id, '', 'null', Date.now(), fns.CONSUMER_GROUP);
+      await client.set(k.listActive, '-1');
+      await fns.healListActive(client, k);
+      expect(await listActive(k)).toBe(0);
     });
   });
 

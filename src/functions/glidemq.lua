@@ -45,6 +45,16 @@ local function incrListActive(listActiveKey, jobIds)
   redis.call('SADD', listActiveIdsKey(listActiveKey), unpack(jobIds))
 end
 
+-- Every member of list-active-ids is counted in list-active, so the counter is never
+-- lower than the set. It gets there when the stalled sweep returned a claim of a slow
+-- worker and that worker then runs or releases the claim. Raise it again.
+-- pendingRelease: decrements the caller's worker is about to send for this claim.
+local function raiseListActive(listActiveKey, pendingRelease)
+  local floor = redis.call('SCARD', listActiveIdsKey(listActiveKey)) + pendingRelease
+  local counter = tonumber(redis.call('GET', listActiveKey)) or 0
+  if counter < floor then redis.call('SET', listActiveKey, tostring(floor)) end
+end
+
 -- Whether an active job was claimed from the priority/LIFO lists (no PEL
 -- entry, counted in list-active). Activation stamps listSourced; hashes
 -- activated by an older library fall back to the lifo/priority heuristic,
@@ -2439,7 +2449,7 @@ redis.register_function('glidemq_reclaimStalled', function(keys, args)
         local jobName = redis.call('HGET', jobKey, 'name') or ''
         retainOrderedSlot(jobKey)
         redis.call('HSET', jobKey, 'state', 'waiting')
-        redis.call('HDEL', jobKey, 'processedOn', 'lastActive')
+        redis.call('HDEL', jobKey, 'processedOn', 'lastActive', 'claimSeen')
         xaddJob(streamKey, jobId, jobName)
       end
       count = count + 1
@@ -2534,7 +2544,8 @@ end
 -- the pop time, so the first sweep that sees the claim stamps claimSeen, and a sweep one
 -- lock duration later returns the job to the end that is popped next. An activation in
 -- between restarts the clock. The job did not run, so this counts no stall. A live worker
--- that still holds the claim loses at most its turn: moveToActive lets only one claim run.
+-- that still holds the claim loses at most its turn: moveToActive lets only one claim run
+-- and corrects the counter when the late worker shows up.
 local function requeueLostListClaims(prefix, listActiveKey, timestamp, minIdleMs, workerLockDuration)
   local ids = redis.call('SMEMBERS', listActiveIdsKey(listActiveKey))
   local count = 0
@@ -2599,7 +2610,9 @@ redis.register_function('glidemq_reclaimStalledListJobs', function(keys, args)
   local listActiveKey = prefix .. 'list-active'
   local count = requeueLostListClaims(prefix, listActiveKey, timestamp, minIdleMs, workerLockDuration)
   local currentActive = tonumber(redis.call('GET', listActiveKey)) or 0
-  if currentActive <= 0 then return reply(count) end
+  if currentActive <= 0 and redis.call('SCARD', listActiveIdsKey(listActiveKey)) == 0 then
+    return reply(count)
+  end
   local ids = activeListIds(prefix, 1000, 500)
   for i = 1, #ids do
     local jobId = ids[i]
@@ -2636,7 +2649,7 @@ redis.register_function('glidemq_reclaimStalledListJobs', function(keys, args)
           local pri = tonumber(vals[3]) or 0
           retainOrderedSlot(jk)
           redis.call('HSET', jk, 'state', 'waiting')
-          redis.call('HDEL', jk, 'processedOn', 'lastActive')
+          redis.call('HDEL', jk, 'processedOn', 'lastActive', 'claimSeen')
           if isLifo then
             redis.call('RPUSH', prefix .. 'lifo', jobId)
           elseif pri > 0 then
@@ -3459,11 +3472,14 @@ redis.register_function('glidemq_moveToActive', function(keys, args)
   -- legacy non-reserving glidemq_popLists.
   if (args[2] or '') == '' and jobId ~= '' then
     local jobKey = keys[1]
-    local idsKey = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId)) .. 'list-active-ids'
+    local listActiveKey = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId)) .. 'list-active'
+    local idsKey = listActiveIdsKey(listActiveKey)
     if type(result) == 'table' then
-      redis.call('SADD', idsKey, jobId)
+      if redis.call('SADD', idsKey, jobId) == 1 then raiseListActive(listActiveKey, 0) end
     elseif RELEASED_LIST_CLAIM[result] then
-      redis.call('SREM', idsKey, jobId)
+      -- STALE can mean that another worker runs the job from the list: the set entry is its.
+      if result ~= 'STALE' or not isActiveListClaim(jobKey) then redis.call('SREM', idsKey, jobId) end
+      raiseListActive(listActiveKey, 1)
     end
   end
   return result
@@ -5189,8 +5205,8 @@ local function pruneListActiveIds(prefix, idsKey)
   return live
 end
 
--- Correct upward drift of the list-active counter (worker crashes between a
--- list claim and its release). With the seed marker present and the set at
+-- Correct drift of the list-active counter: upward after worker crashes between a
+-- list claim and its release, downward after a claim was released twice. With the seed marker present and the set at
 -- least as large as the counter, the set is trusted and no SCAN runs. A
 -- mismatch (marker missing, or claims made by an older library missing from
 -- the set) re-seeds the set from a SCAN that resumes from a cursor kept in
@@ -5198,7 +5214,8 @@ end
 -- ticks; found claims accumulate in list-active-ids:seed and are merged when
 -- the scan wraps. Only a complete view corrects the counter.
 -- KEYS: [idKey]  ARGS: [maxIter?, count?] (SCAN pages per call, keys per page)
--- Returns the drift removed from the counter (0 while a re-seed is incomplete).
+-- Returns the drift removed from the counter, negative when it was too low (0 while a
+-- re-seed is incomplete).
 redis.register_function('glidemq_healListActive', function(keys, args)
   local idKey = keys[1]
   local prefix = string.sub(idKey, 1, #idKey - 2)
@@ -5208,7 +5225,8 @@ redis.register_function('glidemq_healListActive', function(keys, args)
   local maxIter = tonumber(args[1]) or 500
   local count = tonumber(args[2]) or 100
   local counter = tonumber(redis.call('GET', listActiveKey)) or 0
-  if counter <= 0 then
+  if counter <= 0 and redis.call('SCARD', idsKey) == 0 then
+    if counter < 0 then redis.call('SET', listActiveKey, '0') end
     return 0
   end
   local live
@@ -5237,7 +5255,7 @@ redis.register_function('glidemq_healListActive', function(keys, args)
     redis.call('HSET', metaKey, 'listActiveIds', '1')
   end
   local drift = counter - live
-  if drift > 0 then
+  if drift ~= 0 then
     redis.call('DECRBY', listActiveKey, drift)
   end
   return drift

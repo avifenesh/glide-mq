@@ -158,7 +158,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   registers the group for its next window.
 // Version 148: glidemq_reclaimStalledListJobs returns a popped list job that no worker activated to its list after
 //   one lock duration (claimSeen in the job hash), and healListActive keeps such claims in list-active-ids.
-export const LIBRARY_VERSION = '148';
+// Version 149: moveToActive and healListActive raise a list-active counter that is lower than list-active-ids, so a
+//   late worker cannot release a list claim that the stalled sweep already returned; claimSeen is cleared on reclaim.
+export const LIBRARY_VERSION = '149';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
