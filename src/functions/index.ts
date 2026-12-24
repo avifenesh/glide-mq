@@ -156,7 +156,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   advance.
 // Version 147: a returning job that starts in a rate-limited or token-bucket group wakes a parked successor or
 //   registers the group for its next window.
-export const LIBRARY_VERSION = '147';
+// Version 148: glidemq_reclaimStalledListJobs returns a popped list job that no worker activated to its list after
+//   one lock duration (claimSeen in the job hash), and healListActive keeps such claims in list-active-ids.
+export const LIBRARY_VERSION = '148';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

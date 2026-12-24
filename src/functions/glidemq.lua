@@ -2470,6 +2470,12 @@ local function isActiveListClaim(jobKey)
   return vals[1] == 'active' and isListSourced(vals[2], vals[3], vals[4])
 end
 
+-- A job in list-active-ids that is still waiting was popped but not activated yet: a
+-- parked, finished or handed-back claim leaves the set.
+local function isUnstartedListClaim(jobKey)
+  return redis.call('HGET', jobKey, 'state') == 'waiting'
+end
+
 -- Bounded SCAN for active list-sourced jobs. All prefix:job:* keys share the
 -- queue hash tag, so SCAN sees the whole set on the local node. Returns the
 -- job IDs and whether the scan completed.
@@ -2524,6 +2530,42 @@ local function activeListIds(prefix, maxIter, count)
   return ids, complete
 end
 
+-- A worker can die after it popped a list job and before it activated it. Nothing records
+-- the pop time, so the first sweep that sees the claim stamps claimSeen, and a sweep one
+-- lock duration later returns the job to the end that is popped next. An activation in
+-- between restarts the clock. The job did not run, so this counts no stall. A live worker
+-- that still holds the claim loses at most its turn: moveToActive lets only one claim run.
+local function requeueLostListClaims(prefix, listActiveKey, timestamp, minIdleMs, workerLockDuration)
+  local ids = redis.call('SMEMBERS', listActiveIdsKey(listActiveKey))
+  local count = 0
+  for i = 1, #ids do
+    local jobId = ids[i]
+    local jk = prefix .. 'job:' .. jobId
+    if isUnstartedListClaim(jk) then
+      local vals = redis.call('HMGET', jk, 'claimSeen', 'lastActive', 'opts', 'lifo', 'priority')
+      local seen = tonumber(vals[1])
+      local lastActive = tonumber(vals[2])
+      local idle = extractLockDurationFromOpts(vals[3])
+      if idle <= 0 then idle = workerLockDuration > 0 and workerLockDuration or minIdleMs end
+      if not seen or (lastActive and lastActive >= seen) then
+        redis.call('HSET', jk, 'claimSeen', tostring(timestamp))
+      elseif timestamp - seen >= idle then
+        redis.call('HDEL', jk, 'claimSeen')
+        if vals[4] == '1' or (tonumber(vals[5]) or 0) > 0 then
+          local listKey = prefix .. (vals[4] == '1' and 'lifo' or 'priority')
+          redis.call('LREM', listKey, 0, jobId)
+          redis.call('RPUSH', listKey, jobId)
+        else
+          xaddJob(prefix .. 'stream', jobId, redis.call('HGET', jk, 'name'))
+        end
+        decrListActive(listActiveKey, jobId)
+        count = count + 1
+      end
+    end
+  end
+  return count
+end
+
 -- Reclaim stalled list-sourced jobs (LIFO/priority) that are invisible to XAUTOCLAIM.
 -- Finds active list jobs with stale lastActive (see activeListIds), then applies
 -- stall logic. A bounded SCAN may not see jobs past its bound on a very large
@@ -2555,10 +2597,10 @@ redis.register_function('glidemq_reclaimStalledListJobs', function(keys, args)
   -- a claim that was deliberately parked by a pause-race activation.
   if isQueuePaused(prefix) then return reply(0) end
   local listActiveKey = prefix .. 'list-active'
+  local count = requeueLostListClaims(prefix, listActiveKey, timestamp, minIdleMs, workerLockDuration)
   local currentActive = tonumber(redis.call('GET', listActiveKey)) or 0
-  if currentActive <= 0 then return reply(0) end
+  if currentActive <= 0 then return reply(count) end
   local ids = activeListIds(prefix, 1000, 500)
-  local count = 0
   for i = 1, #ids do
     local jobId = ids[i]
     local jk = prefix .. 'job:' .. jobId
@@ -3484,6 +3526,7 @@ redis.register_function('glidemq_deferActive', function(keys, args)
   if entryId == '' then
     decrListActive(listActiveKey, jobId)
     redis.call('SREM', string.sub(jobKey, 1, #jobKey - #('job:' .. jobId)) .. 'list-active-ids', jobId)
+    redis.call('HDEL', jobKey, 'claimSeen')
   end
   if exists == 0 then
     return 0
@@ -5129,13 +5172,15 @@ redis.register_function('glidemq_healEarlyDeps', function(keys, args)
   return released
 end)
 
--- Drop members of list-active-ids that are no longer active list claims and
--- return how many live claims remain.
+-- Drop members of list-active-ids that are no longer list claims and return how many
+-- claims remain. A claim that never started stays: glidemq_reclaimStalledListJobs needs
+-- it to return the job to its list.
 local function pruneListActiveIds(prefix, idsKey)
   local members = redis.call('SMEMBERS', idsKey)
   local live = 0
   for i = 1, #members do
-    if isActiveListClaim(prefix .. 'job:' .. members[i]) then
+    local jobKey = prefix .. 'job:' .. members[i]
+    if isActiveListClaim(jobKey) or isUnstartedListClaim(jobKey) then
       live = live + 1
     else
       redis.call('SREM', idsKey, members[i])
