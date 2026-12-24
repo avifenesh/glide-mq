@@ -160,7 +160,8 @@ export const LIBRARY_NAME = 'glidemq';
 //   one lock duration (claimSeen in the job hash), and healListActive keeps such claims in list-active-ids.
 // Version 149: moveToActive and healListActive raise a list-active counter that is lower than list-active-ids, so a
 //   late worker cannot release a list claim that the stalled sweep already returned; claimSeen is cleared on reclaim.
-export const LIBRARY_VERSION = '149';
+// Version 150: the wake of version 147 also registers a full group whose parked head is a returning job.
+export const LIBRARY_VERSION = '150';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

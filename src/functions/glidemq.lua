@@ -626,9 +626,6 @@ end
 -- (suspend, waiting-children), so its release is not a timely wake-up. Call it after
 -- the activation has updated active and nextSeq. Skip markers stay in place: a worker
 -- that is pausing or closing hands jobId back, and deferActive would write them again.
--- A returning job moves neither value, but in a limited group it can take the turn that
--- the scheduler gave the group. Call it then too, so that a parked head is registered
--- for the next window or refill.
 local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
   if maxConc > 0 and active >= maxConc then return end
   local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
@@ -639,6 +636,29 @@ local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListK
     return
   end
   promoteParked(jobKey, jobId, now, gk, true)
+end
+
+-- A returning job moves neither active nor nextSeq, but in a group with a rate limit or a
+-- token bucket its start can take the turn that the scheduler gave the group. Wake a parked
+-- successor, which registers the group for the next window or refill. In a full group only
+-- another returning job can start, because it holds its slot: register the group for it.
+local function wakeAfterReturningStart(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
+  if maxConc <= 0 or active < maxConc then
+    promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
+    return
+  end
+  local headId = redis.call('ZRANGE', waitListKey, 0, 0)[1]
+  if not headId then return end
+  local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
+  local head = redis.call('HMGET', prefix .. 'job:' .. headId, 'orderingSeq', 'retainedSlot')
+  if not isReturningJob(tonumber(head[1]) or 0, nextSeq, head[2]) then return end
+  local resumeAt = now
+  local window = redis.call('HMGET', prefix .. 'group:' .. gk, 'rateMax', 'rateCount', 'rateWindowStart', 'rateDuration')
+  local rateMax = tonumber(window[1]) or 0
+  if rateMax > 0 and (tonumber(window[2]) or 0) >= rateMax then
+    resumeAt = math.max(now, (tonumber(window[3]) or 0) + (tonumber(window[4]) or 0))
+  end
+  redis.call('ZADD', prefix .. 'ratelimited', 'NX', resumeAt, gk)
 end
 
 -- Extract the queue's hash tag from a queue prefix. The configured prefix may
@@ -1751,7 +1771,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
                   promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                     priWaitListKey, priOrdSeq + 1, priActive + 1, priMaxConc)
                 elseif priReturning and (priRateMax > 0 or priTbCapacity > 0) then
-                  promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
+                  wakeAfterReturningStart(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                     priWaitListKey, priNextSeq, priActive, priMaxConc)
                 end
                 local priJobFields = redis.call('HGETALL', priJobKey)
@@ -1988,7 +2008,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
       promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
         nextWaitListKey, nextJobOrderingSeq + 1, nextActive + 1, nextMaxConc)
     elseif nextReturning and (nextRateMax > 0 or nextTbCapacity > 0) then
-      promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
+      wakeAfterReturningStart(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
         nextWaitListKey, nextExpectedSeq, nextActive, nextMaxConc)
     end
   end
@@ -3421,7 +3441,7 @@ local function moveToActiveClaim(keys, args)
       if not isReturningStepJob then
         promoteSuccessorAfterActivation(jobKey, jobId, ts, groupKey, waitListKey, jobOrderingSeq + 1, active + 1, maxConc)
       elseif rateMax > 0 or tbCapacity > 0 then
-        promoteSuccessorAfterActivation(jobKey, jobId, ts, groupKey, waitListKey, nextSeq, active, maxConc)
+        wakeAfterReturningStart(jobKey, jobId, ts, groupKey, waitListKey, nextSeq, active, maxConc)
       end
     end
   end

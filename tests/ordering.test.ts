@@ -1470,4 +1470,58 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       expect(await claimAt(t0 + 2000)).toMatchObject({ id: b!.id, started: true });
     });
   });
+
+  it.each([1, 2])(
+    'wakes a second returning job as soon as the rate allows when the group is full (max %i)',
+    async (max) => {
+      await withQueue(`returner-rate-full-${max}`, async (q, k) => {
+        const group = { key: 'g', concurrency: 2, rateLimit: { max, duration: 1000 } };
+        const t0 = Date.now();
+        const claimAt = async (now: number) => {
+          const entries = await client.xreadgroup(fns.CONSUMER_GROUP, 'c', { [k.stream]: '>' }, { count: 1 });
+          if (!entries?.length) return null;
+          const [entryId, fields] = Object.entries(entries[0].value)[0] as [string, [any, any][]];
+          const id = String(fields.find(([field]) => String(field) === 'jobId')![1]);
+          const result = await fns.moveToActive(client, k, id, now, k.stream, entryId, fns.CONSUMER_GROUP);
+          return { id, entryId, started: typeof result === 'object' };
+        };
+        const triggers = [];
+        for (let i = 0; i < 2; i++) {
+          await q.add('trigger', {});
+          triggers.push(await claimAt(t0));
+        }
+        const ids = [(await q.add('A', {}, { ordering: group }))!.id, (await q.add('B', {}, { ordering: group }))!.id];
+        const claims = [await claimAt(max === 1 ? t0 - 1000 : t0), await claimAt(t0)];
+        // Both fail and are due again at once. The chain calls find the window full and park them.
+        for (const claim of claims) await fns.failJob(client, k, claim!.id, claim!.entryId, 'x', t0, 3, 0);
+        await fns.promote(client, k, t0 + 1);
+        for (const t of triggers) {
+          const chain = await fns.completeAndFetchNext(
+            client,
+            k,
+            t!.id,
+            t!.entryId,
+            'null',
+            t0 + 1,
+            fns.CONSUMER_GROUP,
+            'c',
+          );
+          expect(chain.next).toBe(false);
+        }
+        const startsAt = async (now: number) => {
+          const started: string[] = [];
+          for (let i = 0; i < 4; i++) {
+            await fns.promoteRateLimited(client, k, now);
+            const claim = await claimAt(now);
+            if (claim?.started) started.push(claim.id);
+          }
+          return started;
+        };
+        expect(await startsAt(t0 + 1000)).toEqual(ids.slice(0, max));
+        expect(await startsAt(t0 + 2000)).toEqual(ids.slice(max));
+        // Neither finished, and both still hold their slots.
+        expect((await groupFields(k)).active).toBe('2');
+      });
+    },
+  );
 });
