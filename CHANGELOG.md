@@ -23,6 +23,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Jobs of one group that a pausing or closing worker hands back run in their original order, whichever is handed back first, also when jobs between them were removed, when later jobs already started, and when more than 1,023 removed jobs follow. Each hand-back returns its group slot. A stalled ordered job that is redelivered keeps its slot mark, so removing it before it runs again frees the slot. Server function library versions 143 and 144.
 - An ordered job that fails for stalling before any worker activated it no longer blocks its group forever. This happens when workers die between reading the job and starting it more than `maxStalledCount` times. It also no longer frees a group slot that another job holds. Server function library version 145.
 - A parked job no longer waits for a returning job (for example one that a group rate limit requeued) to finish when more than 128 skipped jobs lie between them. The scheduler keeps advancing past the skipped jobs. Server function library version 146.
+- A parked job in a rate-limited group no longer waits for a retried or resumed job to finish after the rate window has reopened. It starts in the next window when the group has a free slot. Server function library version 147.
 
 ### Security
 

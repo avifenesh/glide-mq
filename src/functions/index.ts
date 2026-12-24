@@ -154,7 +154,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   releasing a slot it does not have.
 // Version 146: promoting a returning job no longer ends the scheduler's continuation of a capped skip-marker
 //   advance.
-export const LIBRARY_VERSION = '146';
+// Version 147: a returning job that starts in a rate-limited or token-bucket group wakes a parked successor or
+//   registers the group for its next window.
+export const LIBRARY_VERSION = '147';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

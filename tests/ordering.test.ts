@@ -1429,4 +1429,45 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       expect(await claimNext(k)).toMatchObject({ id: c!.id, result: { state: 'active' } });
     });
   });
+
+  it('wakes a parked successor when the rate window reopens while a returning job runs', async () => {
+    await withQueue('returner-rate-window', async (q, k) => {
+      const group = { key: 'g', concurrency: 3, rateLimit: { max: 1, duration: 1000 } };
+      const t0 = Date.now();
+      const claimAt = async (now: number) => {
+        const entries = await client.xreadgroup(fns.CONSUMER_GROUP, 'c', { [k.stream]: '>' }, { count: 1 });
+        if (!entries?.length) return null;
+        const [entryId, fields] = Object.entries(entries[0].value)[0] as [string, [any, any][]];
+        const id = String(fields.find(([field]) => String(field) === 'jobId')![1]);
+        const result = await fns.moveToActive(client, k, id, now, k.stream, entryId, fns.CONSUMER_GROUP);
+        return { id, entryId, started: typeof result === 'object' };
+      };
+      const trigger = await q.add('trigger', {});
+      const triggerClaim = await claimAt(t0);
+      const a = await q.add('A', {}, { ordering: group });
+      const claimA = await claimAt(t0);
+      // A fails and is due again at once. The chain call finds the window full and parks it with its slot.
+      await fns.failJob(client, k, a!.id, claimA!.entryId, 'x', t0, 3, 0);
+      await fns.promote(client, k, t0 + 1);
+      const chain = await fns.completeAndFetchNext(
+        client,
+        k,
+        trigger!.id,
+        triggerClaim!.entryId,
+        'null',
+        t0 + 1,
+        fns.CONSUMER_GROUP,
+        'c',
+      );
+      expect(chain.next).toBe(false);
+      const b = await q.add('B', {}, { ordering: group });
+      expect(await claimAt(t0 + 2)).toMatchObject({ id: b!.id, started: false });
+
+      await fns.promoteRateLimited(client, k, t0 + 1000);
+      expect(await claimAt(t0 + 1000)).toMatchObject({ id: a!.id, started: true });
+      // A keeps running. B has a free slot and only waits for the window to reopen.
+      await fns.promoteRateLimited(client, k, t0 + 2000);
+      expect(await claimAt(t0 + 2000)).toMatchObject({ id: b!.id, started: true });
+    });
+  });
 });

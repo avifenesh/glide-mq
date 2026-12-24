@@ -616,6 +616,9 @@ end
 -- (suspend, waiting-children), so its release is not a timely wake-up. Call it after
 -- the activation has updated active and nextSeq. Skip markers stay in place: a worker
 -- that is pausing or closing hands jobId back, and deferActive would write them again.
+-- A returning job moves neither value, but in a limited group it can take the turn that
+-- the scheduler gave the group. Call it then too, so that a parked head is registered
+-- for the next window or refill.
 local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
   if maxConc > 0 and active >= maxConc then return end
   local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
@@ -1737,6 +1740,9 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
                   redis.call('ZREM', priWaitListKey, priJobId)
                   promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                     priWaitListKey, priOrdSeq + 1, priActive + 1, priMaxConc)
+                elseif priReturning and (priRateMax > 0 or priTbCapacity > 0) then
+                  promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
+                    priWaitListKey, priNextSeq, priActive, priMaxConc)
                 end
                 local priJobFields = redis.call('HGETALL', priJobKey)
                 incrListActive(prefix .. 'list-active', {priJobId})
@@ -1862,8 +1868,8 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
     -- Ordering gate
     local nextJobOrderingSeq = tonumber(nextOrderingSeq) or 0
     local nextReturning = false
+    local nextExpectedSeq = tonumber(nGrp.nextSeq) or 0
     if nextJobOrderingSeq > 0 then
-      local nextExpectedSeq = tonumber(nGrp.nextSeq) or 0
       if nextExpectedSeq > 0 then
         local relAdv = advancePastSkips(nextGroupHashKey, nextExpectedSeq)
         if relAdv > nextExpectedSeq then
@@ -1971,6 +1977,9 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
       redis.call('ZREM', nextWaitListKey, nextJobId)
       promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
         nextWaitListKey, nextJobOrderingSeq + 1, nextActive + 1, nextMaxConc)
+    elseif nextReturning and (nextRateMax > 0 or nextTbCapacity > 0) then
+      promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
+        nextWaitListKey, nextExpectedSeq, nextActive, nextMaxConc)
     end
   end
   redis.call('HSET', nextJobKey, 'state', 'active', 'processedOn', tostring(timestamp), 'lastActive', tostring(timestamp), 'listSourced', '0')
@@ -3234,8 +3243,8 @@ local function moveToActiveClaim(keys, args)
     -- Returning jobs are allowed through.
     local jobOrderingSeq = tonumber(orderingSeq) or 0
     local isReturningStepJob = false
+    local nextSeq = tonumber(grp.nextSeq) or 0
     if jobOrderingSeq > 0 then
-      local nextSeq = tonumber(grp.nextSeq) or 0
       if nextSeq > 0 then
         local mAdv = advancePastSkips(groupHashKey, nextSeq)
         if mAdv > nextSeq then
@@ -3356,6 +3365,8 @@ local function moveToActiveClaim(keys, args)
       redis.call('ZREM', waitListKey, jobId)
       if not isReturningStepJob then
         promoteSuccessorAfterActivation(jobKey, jobId, ts, groupKey, waitListKey, jobOrderingSeq + 1, active + 1, maxConc)
+      elseif rateMax > 0 or tbCapacity > 0 then
+        promoteSuccessorAfterActivation(jobKey, jobId, ts, groupKey, waitListKey, nextSeq, active, maxConc)
       end
     end
   end
