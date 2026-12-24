@@ -20,6 +20,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - A job that a pausing or closing worker hands back no longer leaks its group slot when it is removed after a successor has started. The successor wake above does not move a parked successor ahead of a handed-back job. When a wake or a slot release reaches a parked job that no longer fits the token bucket, the job is now failed by its own claim and gets its DLQ copy. Server function library version 140.
 - The scheduler sweep of rate-limited groups no longer fails a parked job over the token bucket capacity without a DLQ copy. The job's own claim fails and reports it. Server function library version 141.
 - A job that a pausing or closing worker hands back keeps its place when another job of the group reached the ordering gate in between, as long as no later job of the group was claimed. Server function library version 142.
+- Jobs of one group that a pausing or closing worker hands back run in their original order, whichever is handed back first, also when jobs between them were removed, when later jobs already started, and when more than 1,023 removed jobs follow. Each hand-back returns its group slot. A stalled ordered job that is redelivered keeps its slot mark, so removing it before it runs again frees the slot. Server function library version 143.
 
 ### Security
 

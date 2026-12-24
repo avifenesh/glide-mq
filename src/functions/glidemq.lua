@@ -139,8 +139,6 @@ local function markOrderingDone(jobKey, jobId, hintOrderingKey, hintOrderingSeq)
 end
 
 local MAX_SKIP_ADVANCE_STEPS = 128
--- Skip markers deferActive restores in one call, to bound the undo of a claim.
-local MAX_SKIP_RESTORE = 1024
 
 -- Advance nextSeq past any skip markers left by debounce on ordered jobs.
 -- Skip markers are hash fields 'skip:<seq>' set when debounce deletes an ordered job.
@@ -332,6 +330,12 @@ local function groupqScore(jobKey, jobId)
   return 0
 end
 
+-- True for a job that started before and still holds its group slot. deferActive can
+-- rewind nextSeq behind such a job, so its sequence alone does not tell.
+local function isReturningJob(orderingSeq, nextSeq, retainedSlot)
+  return orderingSeq > 0 and nextSeq > 0 and (orderingSeq < nextSeq or retainedSlot == '1')
+end
+
 local function returningSlotsKey(prefix, groupKey)
   return prefix .. 'groupreturn:' .. groupKey
 end
@@ -360,6 +364,13 @@ local function groupHashKey(prefix, groupKey)
     migrateLegacyReturningSlots(prefix, string.sub(groupKey, 8))
   end
   return key
+end
+
+-- An ordered job keeps its group slot while it waits for its next run.
+local function retainOrderedSlot(jobKey)
+  if (tonumber(redis.call('HGET', jobKey, 'orderingSeq')) or 0) > 0 then
+    redis.call('HSET', jobKey, 'retainedSlot', '1')
+  end
 end
 
 -- Record a skip marker for an ordered job that will never run. A returning
@@ -542,7 +553,7 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
     else
       if nextSeq > 0 then
         local jobSeq = tonumber(redis.call('HGET', nextJobKey, 'orderingSeq')) or 0
-        if jobSeq > nextSeq then
+        if jobSeq > nextSeq and redis.call('HGET', nextJobKey, 'retainedSlot') ~= '1' then
           -- Future job: put back and stop promoting
           redis.call('ZADD', waitListKey, jobSeq, nextJobId)
           -- A promoted job continues the advance when it releases its slot.
@@ -594,8 +605,7 @@ end
 -- may now be eligible. Promote it here: this job can hold its slot indefinitely
 -- (suspend, waiting-children), so its release is not a timely wake-up. Call it after
 -- the activation has updated active and nextSeq. Skip markers stay in place: a worker
--- that is pausing or closing hands jobId back, and deferActive can only rewind nextSeq
--- while it still directly follows jobId.
+-- that is pausing or closing hands jobId back, and deferActive would write them again.
 local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
   if maxConc > 0 and active >= maxConc then return end
   local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
@@ -1604,7 +1614,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
 
     local priJobKey = prefix .. 'job:' .. priJobId
     -- Single HMGET replaces EXISTS + HGET 'revoked' + checkExpired HGET 'expireAt' (3 → 1)
-    local priMeta = redis.call('HMGET', priJobKey, 'state', 'revoked', 'expireAt', 'groupKey', 'orderingSeq')
+    local priMeta = redis.call('HMGET', priJobKey, 'state', 'revoked', 'expireAt', 'groupKey', 'orderingSeq', 'retainedSlot')
     if priMeta[1] and isActivatableState(priMeta[1]) then
       if priMeta[2] ~= '1' then
         local priExpireAt = tonumber(priMeta[3])
@@ -1628,14 +1638,15 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
             local priMaxConc = tonumber(priGrp.maxConcurrency) or 0
             local priActive = tonumber(priGrp.active) or 0
             local priWaitListKey = prefix .. 'groupq:' .. priGroupKey
-            local priReturning = (priOrdSeq > 0 and priNextSeq > 0 and priOrdSeq < priNextSeq)
+            local priReturning = isReturningJob(priOrdSeq, priNextSeq, priMeta[6])
+            local priBehind = priOrdSeq > 0 and priNextSeq > 0 and priOrdSeq > priNextSeq and not priReturning
             -- Ordering gate or concurrency gate (skip for returning step-jobs)
-            if (priOrdSeq > 0 and priNextSeq > 0 and priOrdSeq > priNextSeq) or
+            if priBehind or
                (priMaxConc > 0 and priActive >= priMaxConc and not priReturning) then
               local priScore = priOrdSeq > 0 and priOrdSeq or tonumber(priJobId) or 0
               redis.call('ZADD', priWaitListKey, priScore, priJobId)
               redis.call('HSET', priJobKey, 'state', 'group-waiting')
-              if priOrdSeq > 0 and priNextSeq > 0 and priOrdSeq > priNextSeq then
+              if priBehind then
                 wakeAfterOrderedPark(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                   priGroupHashKey, priWaitListKey, priNextSeq)
               end
@@ -1707,7 +1718,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
                   redis.call('HINCRBY', priGroupHashKey, 'active', 1)
                 end
                 if priOrdSeq > 0 and not priReturning then
-                  redis.call('HSET', priGroupHashKey, 'nextSeq', tostring(priOrdSeq + 1), 'lastSeq', tostring(priOrdSeq))
+                  redis.call('HSET', priGroupHashKey, 'nextSeq', tostring(priOrdSeq + 1))
                   redis.call('ZREM', priWaitListKey, priJobId)
                   promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                     priWaitListKey, priOrdSeq + 1, priActive + 1, priMaxConc)
@@ -1763,6 +1774,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
   local nextJobId, nextEntryId, nextJobKey
   local nextGroupKey = nil
   local nextOrderingSeq = nil
+  local nextRetainedSlot = nil
   for _fetchAttempt = 1, 3 do
     local nextEntries = redis.call('XREADGROUP', 'GROUP', group, consumer, 'COUNT', 1, 'STREAMS', streamKey, '>')
     if not nextEntries or #nextEntries == 0 then
@@ -1790,7 +1802,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
     end
     nextJobKey = prefix .. 'job:' .. nextJobId
     -- Single HMGET replaces EXISTS + HGET 'revoked' + checkExpired HGET 'expireAt' + HGET 'groupKey' (4 → 1)
-    local nextMeta = redis.call('HMGET', nextJobKey, 'state', 'revoked', 'expireAt', 'groupKey', 'orderingSeq')
+    local nextMeta = redis.call('HMGET', nextJobKey, 'state', 'revoked', 'expireAt', 'groupKey', 'orderingSeq', 'retainedSlot')
     if not nextMeta[1] then
       -- state is nil: job hash does not exist
       return {'NEXT_NONE', jobId}
@@ -1814,6 +1826,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
     else
       nextGroupKey = nextMeta[4]
       nextOrderingSeq = nextMeta[5]
+      nextRetainedSlot = nextMeta[6]
       break
     end
   end
@@ -1843,7 +1856,8 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
           nextExpectedSeq = relAdv
         end
       end
-      if nextExpectedSeq > 0 and nextJobOrderingSeq > nextExpectedSeq then
+      nextReturning = isReturningJob(nextJobOrderingSeq, nextExpectedSeq, nextRetainedSlot)
+      if nextExpectedSeq > 0 and nextJobOrderingSeq > nextExpectedSeq and not nextReturning then
         redis.call('XACK', streamKey, group, nextEntryId)
         redis.call('XDEL', streamKey, nextEntryId)
         redis.call('ZADD', nextWaitListKey, nextJobOrderingSeq, nextJobId)
@@ -1852,7 +1866,6 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
           nextGroupHashKey, nextWaitListKey, nextExpectedSeq)
         return {'NEXT_NONE', jobId}
       end
-      nextReturning = (nextExpectedSeq > 0 and nextJobOrderingSeq < nextExpectedSeq)
     end
     -- Concurrency gate (skip for returning step-jobs)
     if nextMaxConc > 0 and nextActive >= nextMaxConc and not nextReturning then
@@ -1939,7 +1952,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
       redis.call('HINCRBY', nextGroupHashKey, 'active', 1)
     end
     if nextJobOrderingSeq > 0 and not nextReturning then
-      redis.call('HSET', nextGroupHashKey, 'nextSeq', tostring(nextJobOrderingSeq + 1), 'lastSeq', tostring(nextJobOrderingSeq))
+      redis.call('HSET', nextGroupHashKey, 'nextSeq', tostring(nextJobOrderingSeq + 1))
       redis.call('ZREM', nextWaitListKey, nextJobId)
       promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
         nextWaitListKey, nextJobOrderingSeq + 1, nextActive + 1, nextMaxConc)
@@ -2402,6 +2415,7 @@ redis.register_function('glidemq_reclaimStalled', function(keys, args)
         local jobName = redis.call('HGET', jobKey, 'name') or ''
         redis.call('HSET', jobKey, 'state', 'waiting')
         redis.call('HDEL', jobKey, 'processedOn', 'lastActive')
+        retainOrderedSlot(jobKey)
         xaddJob(streamKey, jobId, jobName)
       end
       count = count + 1
@@ -2556,6 +2570,7 @@ redis.register_function('glidemq_reclaimStalledListJobs', function(keys, args)
           local pri = tonumber(vals[3]) or 0
           redis.call('HSET', jk, 'state', 'waiting')
           redis.call('HDEL', jk, 'processedOn', 'lastActive')
+          retainOrderedSlot(jk)
           if isLifo then
             redis.call('RPUSH', prefix .. 'lifo', jobId)
           elseif pri > 0 then
@@ -2969,8 +2984,9 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
         local waitMembers = redis.call('ZRANGE', waitListKey, 0, 127)
         for wmi = 1, #waitMembers do
           local waitJobId = waitMembers[wmi]
-          local waitSeq = tonumber(redis.call('HGET', prefix .. 'job:' .. waitJobId, 'orderingSeq')) or 0
-          if waitSeq > 0 and waitSeq < prNextSeq then
+          local waitMeta = redis.call('HMGET', prefix .. 'job:' .. waitJobId, 'orderingSeq', 'retainedSlot')
+          local waitSeq = tonumber(waitMeta[1]) or 0
+          if isReturningJob(waitSeq, prNextSeq, waitMeta[2]) then
             if wmi > 1 then
               redis.call('ZADD', waitListKey, waitSeq, waitJobId)
             end
@@ -3014,7 +3030,7 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
         else
           local jobSeq = tonumber(redis.call('HGET', nextJobKey, 'orderingSeq')) or 0
           if prNextSeq > 0 then
-            if jobSeq > prNextSeq then
+            if jobSeq > prNextSeq and redis.call('HGET', nextJobKey, 'retainedSlot') ~= '1' then
               redis.call('ZADD', waitListKey, jobSeq, nextJobId)
               if groupPromoted == 0 then continueSkipsLater(prefix, groupHashKey, gk, prNextSeq, now) end
               break
@@ -3114,6 +3130,7 @@ local function moveToActiveClaim(keys, args)
   local orderingSeq = ''
   local groupKey = ''
   local costVal = ''
+  local retainedSlot = ''
   local stateValueIndex = nil
   local processedOnValueIndex = nil
   local lastActiveValueIndex = nil
@@ -3135,6 +3152,8 @@ local function moveToActiveClaim(keys, args)
       groupKey = value
     elseif field == 'cost' then
       costVal = value
+    elseif field == 'retainedSlot' then
+      retainedSlot = value
     elseif field == 'processedOn' then
       processedOnValueIndex = f + 1
     elseif field == 'lastActive' then
@@ -3195,7 +3214,7 @@ local function moveToActiveClaim(keys, args)
     local active = tonumber(grp.active) or 0
     local waitListKey = prefix .. 'groupq:' .. groupKey
     -- Ordering gate: park future jobs (seq > nextSeq) in sorted groupq.
-    -- Returning step-jobs (seq <= nextSeq) are allowed through.
+    -- Returning jobs are allowed through.
     local jobOrderingSeq = tonumber(orderingSeq) or 0
     local isReturningStepJob = false
     if jobOrderingSeq > 0 then
@@ -3207,7 +3226,8 @@ local function moveToActiveClaim(keys, args)
           nextSeq = mAdv
         end
       end
-      if nextSeq > 0 and jobOrderingSeq > nextSeq then
+      isReturningStepJob = isReturningJob(jobOrderingSeq, nextSeq, retainedSlot)
+      if nextSeq > 0 and jobOrderingSeq > nextSeq and not isReturningStepJob then
         if streamKey ~= '' and entryId ~= '' and group ~= '' then
           redis.call('XACK', streamKey, group, entryId)
           if broadcastMode ~= '1' then redis.call('XDEL', streamKey, entryId) end
@@ -3217,7 +3237,6 @@ local function moveToActiveClaim(keys, args)
         wakeAfterOrderedPark(jobKey, jobId, ts, groupKey, groupHashKey, waitListKey, nextSeq)
         return 'GROUP_ORDERED'
       end
-      isReturningStepJob = (nextSeq > 0 and jobOrderingSeq < nextSeq)
     end
     -- Concurrency gate (skip for returning step-jobs that already hold the slot)
     if maxConc > 0 and active >= maxConc and not isReturningStepJob then
@@ -3314,7 +3333,7 @@ local function moveToActiveClaim(keys, args)
     end
     if jobOrderingSeq > 0 then
       if not isReturningStepJob then
-        redis.call('HSET', groupHashKey, 'nextSeq', tostring(jobOrderingSeq + 1), 'lastSeq', tostring(jobOrderingSeq))
+        redis.call('HSET', groupHashKey, 'nextSeq', tostring(jobOrderingSeq + 1))
       end
       -- Remove from groupq in case job was parked earlier and re-delivered via priority list
       redis.call('ZREM', waitListKey, jobId)
@@ -3380,6 +3399,29 @@ redis.register_function('glidemq_moveToActive', function(keys, args)
   return result
 end)
 
+-- Put seq back in line. Everything below nextSeq has started or will never run, except
+-- jobs handed back before, and those already moved nextSeq below their own sequence. So
+-- the sequences between seq and nextSeq get skip markers, and nextSeq returns to seq.
+-- When an earlier job was handed back first, nextSeq is already lower and seq has such a
+-- marker: drop it.
+local function rewindOrderedClaim(groupHashKey, seq, nextSeq)
+  if seq >= nextSeq then
+    redis.call('HDEL', groupHashKey, 'skip:' .. tostring(seq))
+    return
+  end
+  local markers = {}
+  for passed = seq + 1, nextSeq - 1 do
+    markers[#markers + 1] = 'skip:' .. tostring(passed)
+    markers[#markers + 1] = '1'
+    if #markers == 2000 then
+      redis.call('HSET', groupHashKey, unpack(markers))
+      markers = {}
+    end
+  end
+  if #markers > 0 then redis.call('HSET', groupHashKey, unpack(markers)) end
+  redis.call('HSET', groupHashKey, 'nextSeq', tostring(seq))
+end
+
 redis.register_function('glidemq_deferActive', function(keys, args)
   local streamKey = keys[1]
   local jobKey = keys[2]
@@ -3441,29 +3483,11 @@ redis.register_function('glidemq_deferActive', function(keys, args)
       local ghk = prefix .. 'group:' .. gk
       local seq = tonumber(redis.call('HGET', jobKey, 'orderingSeq')) or 0
       local nextSeq = tonumber(redis.call('HGET', ghk, 'nextSeq')) or 0
-      local returning = seq > 0 and nextSeq > 0 and seq < nextSeq and nextSeq ~= seq + 1
-      -- retainedSlot jobs already hold the group slot; CAF skipped the increment.
-      local retainedSlot = redis.call('HGET', jobKey, 'retainedSlot') == '1'
-      -- lastSeq is the last sequence that started. While it is still this job, another
-      -- job's gate only consumed skip markers: restore them, so the claim can be undone.
-      if returning and not retainedSlot and nextSeq - seq <= MAX_SKIP_RESTORE and
-         tonumber(redis.call('HGET', ghk, 'lastSeq')) == seq then
-        for skipped = seq + 1, nextSeq - 1 do
-          redis.call('HSET', ghk, 'skip:' .. tostring(skipped), '1')
-        end
-        nextSeq = seq + 1
-        returning = false
-      end
-      if not returning and not retainedSlot then
+      -- retainedSlot jobs started before and keep their slot; the claim did not take one.
+      if redis.call('HGET', jobKey, 'retainedSlot') ~= '1' then
         local active = tonumber(redis.call('HGET', ghk, 'active')) or 0
         if active > 0 then redis.call('HSET', ghk, 'active', tostring(active - 1)) end
-        if seq > 0 and nextSeq == seq + 1 then
-          redis.call('HSET', ghk, 'nextSeq', tostring(seq))
-        end
-      elseif returning then
-        -- A successor was claimed meanwhile (it may be handed back too), so the claim cannot be undone. The job keeps its
-        -- slot, and the marker lets a removal or revoke free it.
-        redis.call('HSET', jobKey, 'retainedSlot', '1')
+        if seq > 0 and nextSeq > 0 then rewindOrderedClaim(ghk, seq, nextSeq) end
       end
       local tbCap = tonumber(redis.call('HGET', ghk, 'tbCapacity')) or 0
       if tbCap > 0 then

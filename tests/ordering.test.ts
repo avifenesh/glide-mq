@@ -1124,7 +1124,7 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       const a = await q.add('A', {}, { ordering });
       await q.add('B', {}, { ordering });
       const claimA = await claimNext(k);
-      // B starts beside A, so the hand-back of A can no longer rewind nextSeq.
+      // B starts beside A before A is handed back.
       const claimB = await claimNext(k);
       await fns.deferActive(client, k, claimA.id, claimA.entryId, fns.CONSUMER_GROUP, undefined, {
         pausedRestore: true,
@@ -1245,4 +1245,141 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       await flushQueue(client, Q);
     }
   }, 15000);
+
+  const undo = { pausedRestore: true, undoGroupClaim: true };
+
+  async function groupFields(k: ReturnType<typeof buildKeys>): Promise<Record<string, string>> {
+    const fields = await client.hgetall(k.group('g'));
+    return Object.fromEntries(fields.map((f: any) => [String(f.field), String(f.value)]));
+  }
+
+  // Claims and completes until `count` jobs have started. Returns their IDs in start order.
+  async function startOrder(k: ReturnType<typeof buildKeys>, count: number): Promise<string[]> {
+    const started: string[] = [];
+    for (let i = 0; i < 50 && started.length < count; i++) {
+      await fns.promoteRateLimited(client, k, Date.now());
+      const pending = await client.xreadgroup(fns.CONSUMER_GROUP, 'c', { [k.stream]: '>' }, { count: 1 });
+      if (!pending?.length) continue;
+      const [entryId, fields] = Object.entries(pending[0].value)[0] as [string, [any, any][]];
+      const id = String(fields.find(([field]) => String(field) === 'jobId')![1]);
+      const result = await fns.moveToActive(client, k, id, Date.now(), k.stream, entryId, fns.CONSUMER_GROUP);
+      if (typeof result !== 'object') continue;
+      started.push(id);
+      await fns.completeJob(client, k, id, entryId, 'null', Date.now(), fns.CONSUMER_GROUP);
+    }
+    return started;
+  }
+
+  async function withQueue(
+    name: string,
+    run: (q: InstanceType<typeof Queue>, k: ReturnType<typeof buildKeys>) => Promise<void>,
+  ) {
+    const Q = `test-order-${name}-${Date.now()}`;
+    const k = buildKeys(Q);
+    const q = new Queue(Q, { connection: CONNECTION });
+    try {
+      await client.xgroupCreate(k.stream, fns.CONSUMER_GROUP, '0', { mkStream: true });
+      await run(q, k);
+    } finally {
+      await q.close();
+      await flushQueue(client, Q);
+    }
+  }
+
+  // Positions in the claim order A, B, C. A removed job sits between each two of them.
+  it.each([[[1, 0]], [[0, 1]], [[0, 2, 1]], [[1, 0, 2]], [[1, 2, 0]], [[2, 0, 1]], [[2, 1, 0]]])(
+    'runs claims handed back in the order %j in their original order',
+    async (handBackOrder) => {
+      await withQueue(`handback-${handBackOrder.join('')}`, async (q, k) => {
+        const group = { key: 'g', concurrency: handBackOrder.length };
+        const ids: string[] = [];
+        const gaps: any[] = [];
+        for (let i = 0; i <= handBackOrder.length; i++) {
+          if (i > 0) gaps.push(await q.add('gap', {}, { ordering: group, delay: 60_000 }));
+          ids.push((await q.add(`job-${i}`, {}, { ordering: group }))!.id);
+        }
+        for (const gap of gaps) await gap.remove();
+        const claims = [];
+        for (let i = 0; i < handBackOrder.length; i++) claims.push(await claimNext(k));
+        expect(claims.map((c) => [c.id, typeof c.result])).toEqual(ids.slice(0, -1).map((id) => [id, 'object']));
+        for (const i of handBackOrder) {
+          await fns.deferActive(client, k, claims[i].id, claims[i].entryId, fns.CONSUMER_GROUP, undefined, undo);
+        }
+        expect(await startOrder(k, ids.length)).toEqual(ids);
+        const after = await groupFields(k);
+        expect(after.active).toBe('0');
+        expect(Object.keys(after).filter((field) => field.startsWith('skip:'))).toEqual([]);
+      });
+    },
+    15000,
+  );
+
+  it.each([1, 2])(
+    'keeps a handed-back job first after 3,000 skipped jobs behind it were passed (concurrency %i)',
+    async (concurrency) => {
+      await withQueue(`handback-far-${concurrency}`, async (q, k) => {
+        const group = { key: 'g', concurrency };
+        const a = await q.add('A', {}, { ordering: group });
+        const claim = await claimNext(k);
+        // The state 3,000 debounced jobs leave behind, without adding them one by one.
+        await client.hincrBy(k.ordering, 'g', 3000);
+        const markers: Record<string, string> = {};
+        for (let seq = 2; seq <= 3001; seq++) markers[`skip:${seq}`] = '1';
+        await client.hset(k.group('g'), markers);
+        // Far (seq 3003) parks behind next (seq 3002), and the sweep consumes the markers.
+        const next = await q.add('next', {}, { ordering: group, delay: 60_000 });
+        const far = await q.add('far', {}, { ordering: group });
+        expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+        for (let i = 0; i < 40 && (await groupFields(k)).nextSeq !== '3002'; i++) {
+          await client.zadd(k.ratelimited, { g: 0 });
+          await fns.promoteRateLimited(client, k, Date.now());
+        }
+        expect((await groupFields(k)).nextSeq).toBe('3002');
+        await next!.promote();
+        await fns.deferActive(client, k, claim.id, claim.entryId, fns.CONSUMER_GROUP, undefined, undo);
+        expect(await startOrder(k, 3)).toEqual([a!.id, next!.id, far!.id]);
+        expect((await groupFields(k)).active).toBe('0');
+      });
+    },
+    15000,
+  );
+
+  it.each(['retried', 'stalled'])(
+    'a hand-back does not hold up a later job that ran before and was %s',
+    async (how) => {
+      await withQueue(`handback-running-${how}`, async (q, k) => {
+        const a = await q.add('A', {}, { ordering });
+        const b = await q.add('B', {}, { ordering });
+        const claimA = await claimNext(k);
+        const claimB = await claimNext(k);
+        if (how === 'retried') {
+          await fns.failJob(client, k, b!.id, claimB.entryId, 'x', Date.now(), 3, 0);
+          await fns.promote(client, k, Date.now());
+        } else {
+          // Only B is stalled: A keeps its default lock.
+          await client.hset(k.job(b!.id), { lastActive: '1' });
+          await fns.reclaimStalled(client, k, 'scheduler', 0, 5, Date.now(), undefined, undefined, 30_000);
+        }
+        await fns.deferActive(client, k, a!.id, claimA.entryId, fns.CONSUMER_GROUP, undefined, undo);
+        // B comes first in the stream. It holds its slot, so it runs without waiting for A.
+        const c = await q.add('C', {}, { ordering });
+        expect(await startOrder(k, 3)).toEqual([b!.id, a!.id, c!.id]);
+        const after = await groupFields(k);
+        expect(after.active).toBe('0');
+        expect(Object.keys(after).filter((field) => field.startsWith('skip:'))).toEqual([]);
+      });
+    },
+  );
+
+  it('frees the group slot when a stalled ordered job is removed before it runs again', async () => {
+    await withQueue('stalled-slot', async (q, k) => {
+      const a = await q.add('A', {}, { ordering });
+      await claimNext(k);
+      await client.hset(k.job(a!.id), { lastActive: '1' });
+      await fns.reclaimStalled(client, k, 'scheduler', 0, 5, Date.now());
+      expect((await groupFields(k)).active).toBe('1');
+      await a!.remove();
+      expect((await groupFields(k)).active).toBe('0');
+    });
+  });
 });

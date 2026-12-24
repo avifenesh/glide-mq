@@ -145,7 +145,10 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 141: promoteRateLimited promotes a job over the token bucket capacity too, so its own claim reports it.
 // Version 142: activation records lastSeq in the group hash, so deferActive can undo a claim after another job's
 //   ordering gate consumed the skip markers behind it.
-export const LIBRARY_VERSION = '142';
+// Version 143: deferActive always undoes a claim: it writes skip markers for the sequences passed since and rewinds
+//   nextSeq, so several handed-back jobs of a group keep their order. A job that holds a slot (retainedSlot) passes
+//   the ordering gate, and a stalled ordered job keeps that mark. lastSeq is no longer written.
+export const LIBRARY_VERSION = '143';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
