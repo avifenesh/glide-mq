@@ -2880,20 +2880,8 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
           prGrp.nextSeq = tostring(tbNextSeq)
         else
           local headCost = tonumber(redis.call('HGET', headJobKey, 'cost')) or 1000
-          if headCost > prTbCap then
-            redis.call('ZREM', waitListKey, headJobId)
-            redis.call('ZADD', prefix .. 'failed', now, headJobId)
-            markOrderingDone(headJobKey, headJobId, gk, tonumber(redis.call('HGET', headJobKey, 'orderingSeq')) or 0)
-            redis.call('HSET', headJobKey,
-              'state', 'failed',
-              'failedReason', 'cost exceeds token bucket capacity',
-              'finishedOn', tostring(now))
-            advanceRepeatAfterComplete(headJobKey, prefix, now)
-            emitEvent(prefix .. 'events', 'failed', headJobId, {'failedReason', 'cost exceeds token bucket capacity'})
-            closeOrderingHoleAndPromote(headJobKey, headJobId, now)
-            tbCheckPassed = false
-            break
-          elseif prTbTokens < headCost then
+          -- A head over the capacity is promoted too: its own claim fails and reports it.
+          if headCost <= prTbCap and prTbTokens < headCost then
             local prTbRate = math.max(tonumber(prGrp.tbRefillRate) or 0, 1)
             local prTbDelay = math.ceil((headCost - prTbTokens) * 1000 / prTbRate)
             redis.call('ZADD', rateLimitedKey, now + prTbDelay, gk)
@@ -2953,18 +2941,7 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
         local returningJobId = readyReturners[rri]
         local returningJobKey = prefix .. 'job:' .. returningJobId
         local returningCost = tonumber(redis.call('HGET', returningJobKey, 'cost')) or 1000
-        if prTbCap > 0 and returningCost > prTbCap then
-          redis.call('ZREM', waitListKey, returningJobId)
-          redis.call('ZADD', prefix .. 'failed', now, returningJobId)
-          markOrderingDone(returningJobKey, returningJobId, gk, tonumber(redis.call('HGET', returningJobKey, 'orderingSeq')) or 0)
-          redis.call('HSET', returningJobKey,
-            'state', 'failed',
-            'failedReason', 'cost exceeds token bucket capacity',
-            'finishedOn', tostring(now))
-          advanceRepeatAfterComplete(returningJobKey, prefix, now)
-          emitEvent(prefix .. 'events', 'failed', returningJobId, {'failedReason', 'cost exceeds token bucket capacity'})
-          closeOrderingHoleAndPromote(returningJobKey, returningJobId, now)
-        elseif prTbCap > 0 and prTbTokens < returningCost then
+        if prTbCap > 0 and returningCost <= prTbCap and prTbTokens < returningCost then
           local prTbRate = math.max(tonumber(prGrp.tbRefillRate) or 0, 1)
           local resumeAt = now + math.ceil((returningCost - prTbTokens) * 1000 / prTbRate)
           if not returnerResumeAt or resumeAt < returnerResumeAt then
@@ -2972,7 +2949,7 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
           end
         else
           promotableReturners[#promotableReturners + 1] = returningJobId
-          if prTbCap > 0 then
+          if prTbCap > 0 and returningCost <= prTbCap then
             prTbTokens = prTbTokens - returningCost
           end
         end

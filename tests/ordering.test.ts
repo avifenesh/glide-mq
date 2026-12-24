@@ -1187,4 +1187,25 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
     },
     15000,
   );
+
+  it('leaves a returning job that no longer fits the token bucket to its own claim', async () => {
+    const Q = 'test-order-sweep-returner-' + Date.now();
+    const k = buildKeys(Q);
+    const q = new Queue(Q, { connection: CONNECTION });
+    const group = fns.CONSUMER_GROUP;
+    try {
+      await client.xgroupCreate(k.stream, group, '0', { mkStream: true });
+      const a = await q.add('A', {}, { ordering: bucket(100), cost: 50 });
+      const claimA = await claimNext(k);
+      const now = Date.now();
+      await fns.rateLimitGroup(client, k, a!.id, claimA.entryId, 1, now, group);
+      await q.add('later', {}, { ordering: bucket(10), cost: 1, delay: 60_000 });
+      expect(await fns.promoteRateLimited(client, k, now + 10)).toBe(1);
+      expect(await claimNext(k)).toMatchObject({ id: a!.id, result: 'ERR:COST_EXCEEDS_CAPACITY' });
+      expect(String(await client.hget(k.group('g'), 'active'))).toBe('0');
+    } finally {
+      await q.close();
+      await flushQueue(client, Q);
+    }
+  }, 15000);
 });

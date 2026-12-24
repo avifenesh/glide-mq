@@ -11,6 +11,8 @@ const { Queue } = require('../dist/queue') as typeof import('../src/queue');
 const { Worker } = require('../dist/worker') as typeof import('../src/worker');
 const { FlowProducer } = require('../dist/flow-producer') as typeof import('../src/flow-producer');
 const { buildKeys } = require('../dist/utils') as typeof import('../src/utils');
+const { completeAndFetchNext, moveToActive, promoteRateLimited } =
+  require('../dist/functions/index') as typeof import('../src/functions/index');
 
 import { describeEachMode, createCleanupClient, flushQueue, waitFor } from './helpers/fixture';
 
@@ -335,6 +337,11 @@ describeEachMode('Token bucket', (CONNECTION) => {
 
     await cleanupClient.fcall('glidemq_promoteRateLimited', [keys.ratelimited, keys.stream], [String(now)]);
 
+    // The sweep cannot report a failure for the DLQ copy, so the job's own claim fails it.
+    expect(String(await cleanupClient.hget(keys.job(oversized!.id), 'state'))).toBe('waiting');
+    expect(await moveToActive(cleanupClient, keys, oversized!.id, now, keys.stream, '', 'workers')).toBe(
+      'ERR:COST_EXCEEDS_CAPACITY',
+    );
     expect(String(await cleanupClient.hget(keys.job(oversized!.id), 'state'))).toBe('failed');
     expect(String(await cleanupClient.hget(keys.job(successor!.id), 'state'))).toBe('waiting');
 
@@ -440,25 +447,46 @@ describeEachMode('Token bucket', (CONNECTION) => {
     for (const job of jobs) {
       await cleanupClient.hset(k.job(job!.id), { state: 'group-waiting' });
     }
+    const running = jobs.shift()!;
+    await cleanupClient.hset(k.job(running.id), { state: 'active' });
     await cleanupClient.zadd(
       k.groupq(groupKey),
-      jobs.map((job, index) => ({ element: job!.id, score: index + 1 })),
+      jobs.map((job, index) => ({ element: job!.id, score: index + 2 })),
     );
     await cleanupClient.hset(k.group(groupKey), {
-      active: '0',
-      nextSeq: '1',
+      active: '1',
+      nextSeq: '2',
       tbCapacity: '1',
       tbTokens: '1',
       tbRefillRate: '1',
       tbLastRefill: String(now),
     });
-    await cleanupClient.zadd(k.ratelimited, [{ element: groupKey, score: now }]);
+    // A chain call fails and reports oversized heads in place, at most 10 per call.
+    await cleanupClient.xgroupCreate(k.stream, 'workers', '$', { mkStream: true });
+    const hints = { orderingKey: groupKey, orderingSeq: 1, groupKey };
+    const chain = await completeAndFetchNext(
+      cleanupClient,
+      k,
+      running.id,
+      '',
+      'null',
+      now,
+      'workers',
+      'c',
+      undefined,
+      undefined,
+      hints,
+    );
+    expect(chain.failedActivations).toHaveLength(10);
+    expect(Number(await cleanupClient.zcard(k.failed))).toBe(10);
 
-    await expect(
-      cleanupClient.fcall('glidemq_promoteRateLimited', [k.ratelimited, k.stream], [String(now)]),
-    ).resolves.toBeTypeOf('number');
-    expect(Number(await cleanupClient.zcard(k.failed))).toBeGreaterThan(0);
-    expect(Number(await cleanupClient.zcard(k.failed))).toBeLessThanOrEqual(11);
+    // The sweep continues with the next head and leaves it to its own claim.
+    expect(await promoteRateLimited(cleanupClient, k, now)).toBe(1);
+    expect(await moveToActive(cleanupClient, k, jobs[10]!.id, now, k.stream, '', 'workers')).toBe(
+      'ERR:COST_EXCEEDS_CAPACITY',
+    );
+    expect(Number(await cleanupClient.zcard(k.failed))).toBe(11);
+    expect(String(await cleanupClient.hget(k.job(jobs[11]!.id), 'state'))).toBe('waiting');
 
     await q.close();
     await flushQueue(cleanupClient, QN);

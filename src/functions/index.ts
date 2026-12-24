@@ -142,7 +142,8 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 140: the wake at activation leaves skip markers in place, so deferActive can still rewind a handed-back
 //   claim; deferActive marks a slot it cannot undo. Outside a chain call, a parked job over the token bucket
 //   capacity is promoted so that its own claim fails and reports it for the DLQ copy.
-export const LIBRARY_VERSION = '140';
+// Version 141: promoteRateLimited promotes a job over the token bucket capacity too, so its own claim reports it.
+export const LIBRARY_VERSION = '141';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
