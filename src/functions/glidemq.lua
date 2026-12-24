@@ -536,6 +536,9 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
     end
   end
   local promoted = 0
+  -- A promoted job that waits its turn continues the skip advance when it releases its
+  -- slot. A returning job does not move nextSeq, so it does not stand in for that.
+  local turnTaken = false
   local maxIter = available + 20
   local iter = 0
   while promoted < available and iter < maxIter do
@@ -553,13 +556,15 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
         nextSeq = consumeOrderedTombstone(prefix, groupHashKey, gk, nextSeq, nextJobId, nextJobScore)
       end
     else
+      local returning = false
       if nextSeq > 0 then
-        local jobSeq = tonumber(redis.call('HGET', nextJobKey, 'orderingSeq')) or 0
-        if jobSeq > nextSeq and redis.call('HGET', nextJobKey, 'retainedSlot') ~= '1' then
+        local jobMeta = redis.call('HMGET', nextJobKey, 'orderingSeq', 'retainedSlot')
+        local jobSeq = tonumber(jobMeta[1]) or 0
+        returning = isReturningJob(jobSeq, nextSeq, jobMeta[2])
+        if jobSeq > nextSeq and not returning then
           -- Future job: put back and stop promoting
           redis.call('ZADD', waitListKey, jobSeq, nextJobId)
-          -- A promoted job continues the advance when it releases its slot.
-          if promoted == 0 then continueSkipsLater(prefix, groupHashKey, gk, nextSeq, now) end
+          if not turnTaken then continueSkipsLater(prefix, groupHashKey, gk, nextSeq, now) end
           break
         end
       end
@@ -567,7 +572,10 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
       redis.call('HSET', nextJobKey, 'state', 'waiting')
       promoted = promoted + 1
       -- Don't advance nextSeq here; moveToActive does it on actual activation
-      if nextSeq > 0 then nextSeq = nextSeq + 1 end -- local only, for stale skip in next iteration
+      if nextSeq > 0 and not returning then
+        nextSeq = nextSeq + 1 -- local only, for stale skip in next iteration
+        turnTaken = true
+      end
     end
   end
 end
@@ -3003,6 +3011,7 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
         end
       end
       local groupPromoted = 0
+      local turnTaken = false -- as in releaseGroupSlotAndPromote
       local prIter = 0
       local prMaxIter = canPromote + 20
       for rri = 1, returningCount do
@@ -3035,20 +3044,21 @@ redis.register_function('glidemq_promoteRateLimited', function(keys, args)
         elseif checkExpired(nextJobKey, nextJobId, prefix, now) then
           -- Expired: skip
         else
-          local jobSeq = tonumber(redis.call('HGET', nextJobKey, 'orderingSeq')) or 0
-          if prNextSeq > 0 then
-            if jobSeq > prNextSeq and redis.call('HGET', nextJobKey, 'retainedSlot') ~= '1' then
-              redis.call('ZADD', waitListKey, jobSeq, nextJobId)
-              if groupPromoted == 0 then continueSkipsLater(prefix, groupHashKey, gk, prNextSeq, now) end
-              break
-            end
+          local jobMeta = redis.call('HMGET', nextJobKey, 'orderingSeq', 'retainedSlot')
+          local jobSeq = tonumber(jobMeta[1]) or 0
+          local returning = isReturningJob(jobSeq, prNextSeq, jobMeta[2])
+          if prNextSeq > 0 and jobSeq > prNextSeq and not returning then
+            redis.call('ZADD', waitListKey, jobSeq, nextJobId)
+            if not turnTaken then continueSkipsLater(prefix, groupHashKey, gk, prNextSeq, now) end
+            break
           end
           xaddJob(streamKey, nextJobId, redis.call('HGET', nextJobKey, 'name'))
           redis.call('HSET', nextJobKey, 'state', 'waiting')
           promoted = promoted + 1
           groupPromoted = groupPromoted + 1
-          if prNextSeq > 0 and (jobSeq <= 0 or jobSeq >= prNextSeq) then
+          if prNextSeq > 0 and not returning then
             prNextSeq = prNextSeq + 1
+            turnTaken = true
           end
         end
       end

@@ -152,7 +152,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   activated has no slot and takes its turn as a new job.
 // Version 145: a job that fails for stalling before it was ever activated closes its ordering hole instead of
 //   releasing a slot it does not have.
-export const LIBRARY_VERSION = '145';
+// Version 146: promoting a returning job no longer ends the scheduler's continuation of a capped skip-marker
+//   advance.
+export const LIBRARY_VERSION = '146';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

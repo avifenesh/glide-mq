@@ -1407,4 +1407,26 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       expect((await groupFields(k)).active).toBe('0');
     });
   });
+
+  it('keeps advancing past skipped jobs when a returning job is promoted first', async () => {
+    await withQueue('returner-far-skips', async (q, k) => {
+      const a = await q.add('A', {}, { ordering });
+      const claimA = await claimNext(k);
+      // The state 600 debounced jobs leave behind A, without adding them one by one.
+      await client.hincrBy(k.ordering, 'g', 600);
+      const markers: Record<string, string> = {};
+      for (let seq = 2; seq <= 601; seq++) markers[`skip:${seq}`] = '1';
+      await client.hset(k.group('g'), markers);
+      // A goes back to groupq with its slot, and C parks while the group is paused.
+      const now = Date.now();
+      await fns.rateLimitGroup(client, k, a!.id, claimA.entryId, 60_000, now, fns.CONSUMER_GROUP);
+      const c = await q.add('C', {}, { ordering });
+      expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+      await fns.promoteRateLimited(client, k, now + 60_000);
+      expect((await claimNext(k)).id).toBe(a!.id);
+      // A still runs, so only the scheduler can bring C up.
+      for (let i = 0; i < 10; i++) await fns.promoteRateLimited(client, k, now + 60_001);
+      expect(await claimNext(k)).toMatchObject({ id: c!.id, result: { state: 'active' } });
+    });
+  });
 });
