@@ -1394,4 +1394,17 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       expect(await groupFields(k)).toMatchObject({ active: '0', nextSeq: '3' });
     });
   });
+
+  it('a job that fails for stalling before it was ever activated does not block its group', async () => {
+    await withQueue('stalled-unactivated-failed', async (q, k) => {
+      const a = await q.add('A', {}, { ordering });
+      await client.xreadgroup(fns.CONSUMER_GROUP, 'dead', { [k.stream]: '>' });
+      const b = await q.add('B', {}, { ordering });
+      expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+      await fns.reclaimStalled(client, k, 'scheduler', 0, 0, Date.now());
+      expect(String(await client.hget(k.job(a!.id), 'state'))).toBe('failed');
+      expect(await startOrder(k, 1)).toEqual([b!.id]);
+      expect((await groupFields(k)).active).toBe('0');
+    });
+  });
 });

@@ -1089,7 +1089,7 @@ local function applyStalledLogic(jobKey, jobId, prefix, eventsKey, failedKey, ma
   end
   if stalledCount > maxStalledCount then
     local metricsKey = prefix .. 'metrics:failed'
-    local vals = redis.call('HMGET', jobKey, 'processedOn', 'opts')
+    local vals = redis.call('HMGET', jobKey, 'processedOn', 'opts', 'state')
     local processedOn = tonumber(vals[1]) or timestamp
     -- Same removeOnFail retention as glidemq_fail. Broadcast jobs persist for
     -- every subscription, so they keep their hash.
@@ -1107,7 +1107,12 @@ local function applyStalledLogic(jobKey, jobId, prefix, eventsKey, failedKey, ma
     end
     advanceRepeatAfterComplete(jobKey, prefix, timestamp)
     markOrderingDone(jobKey, jobId)
-    releaseGroupSlotAndPromote(jobKey, jobId, timestamp)
+    if subKey or vals[3] == 'active' then
+      releaseGroupSlotAndPromote(jobKey, jobId, timestamp)
+    else
+      -- The claim was never activated: it has no slot, and nextSeq still waits for it.
+      closeOrderingHoleAndPromote(jobKey, jobId, timestamp)
+    end
     emitEvent(eventsKey, 'failed', jobId, {
       'failedReason', 'job stalled more than maxStalledCount'
     })

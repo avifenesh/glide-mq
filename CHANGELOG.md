@@ -21,6 +21,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - The scheduler sweep of rate-limited groups no longer fails a parked job over the token bucket capacity without a DLQ copy. The job's own claim fails and reports it. Server function library version 141.
 - A job that a pausing or closing worker hands back keeps its place when another job of the group reached the ordering gate in between, as long as no later job of the group was claimed. Server function library version 142.
 - Jobs of one group that a pausing or closing worker hands back run in their original order, whichever is handed back first, also when jobs between them were removed, when later jobs already started, and when more than 1,023 removed jobs follow. Each hand-back returns its group slot. A stalled ordered job that is redelivered keeps its slot mark, so removing it before it runs again frees the slot. Server function library versions 143 and 144.
+- An ordered job that fails for stalling before any worker activated it no longer blocks its group forever. This happens when workers die between reading the job and starting it more than `maxStalledCount` times. It also no longer frees a group slot that another job holds. Server function library version 145.
 
 ### Security
 

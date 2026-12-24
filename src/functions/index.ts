@@ -150,7 +150,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   the ordering gate, and a stalled ordered job keeps that mark. lastSeq is no longer written.
 // Version 144: the stalled sweep sets retainedSlot only for a job that was active. A claim that was read but never
 //   activated has no slot and takes its turn as a new job.
-export const LIBRARY_VERSION = '144';
+// Version 145: a job that fails for stalling before it was ever activated closes its ordering hole instead of
+//   releasing a slot it does not have.
+export const LIBRARY_VERSION = '145';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
