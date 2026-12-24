@@ -139,6 +139,8 @@ local function markOrderingDone(jobKey, jobId, hintOrderingKey, hintOrderingSeq)
 end
 
 local MAX_SKIP_ADVANCE_STEPS = 128
+-- Skip markers deferActive restores in one call, to bound the undo of a claim.
+local MAX_SKIP_RESTORE = 1024
 
 -- Advance nextSeq past any skip markers left by debounce on ordered jobs.
 -- Skip markers are hash fields 'skip:<seq>' set when debounce deletes an ordered job.
@@ -1705,7 +1707,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
                   redis.call('HINCRBY', priGroupHashKey, 'active', 1)
                 end
                 if priOrdSeq > 0 and not priReturning then
-                  redis.call('HSET', priGroupHashKey, 'nextSeq', tostring(priOrdSeq + 1))
+                  redis.call('HSET', priGroupHashKey, 'nextSeq', tostring(priOrdSeq + 1), 'lastSeq', tostring(priOrdSeq))
                   redis.call('ZREM', priWaitListKey, priJobId)
                   promoteSuccessorAfterActivation(priJobKey, priJobId, tonumber(timestamp), priGroupKey,
                     priWaitListKey, priOrdSeq + 1, priActive + 1, priMaxConc)
@@ -1937,7 +1939,7 @@ local function fetchNextForChain(prefix, streamKey, eventsKey, failedMetricsKey,
       redis.call('HINCRBY', nextGroupHashKey, 'active', 1)
     end
     if nextJobOrderingSeq > 0 and not nextReturning then
-      redis.call('HSET', nextGroupHashKey, 'nextSeq', tostring(nextJobOrderingSeq + 1))
+      redis.call('HSET', nextGroupHashKey, 'nextSeq', tostring(nextJobOrderingSeq + 1), 'lastSeq', tostring(nextJobOrderingSeq))
       redis.call('ZREM', nextWaitListKey, nextJobId)
       promoteSuccessorAfterActivation(nextJobKey, nextJobId, tonumber(timestamp), nextGroupKey,
         nextWaitListKey, nextJobOrderingSeq + 1, nextActive + 1, nextMaxConc)
@@ -3312,7 +3314,7 @@ local function moveToActiveClaim(keys, args)
     end
     if jobOrderingSeq > 0 then
       if not isReturningStepJob then
-        redis.call('HSET', groupHashKey, 'nextSeq', tostring(jobOrderingSeq + 1))
+        redis.call('HSET', groupHashKey, 'nextSeq', tostring(jobOrderingSeq + 1), 'lastSeq', tostring(jobOrderingSeq))
       end
       -- Remove from groupq in case job was parked earlier and re-delivered via priority list
       redis.call('ZREM', waitListKey, jobId)
@@ -3442,6 +3444,16 @@ redis.register_function('glidemq_deferActive', function(keys, args)
       local returning = seq > 0 and nextSeq > 0 and seq < nextSeq and nextSeq ~= seq + 1
       -- retainedSlot jobs already hold the group slot; CAF skipped the increment.
       local retainedSlot = redis.call('HGET', jobKey, 'retainedSlot') == '1'
+      -- lastSeq is the last sequence that started. While it is still this job, another
+      -- job's gate only consumed skip markers: restore them, so the claim can be undone.
+      if returning and not retainedSlot and nextSeq - seq <= MAX_SKIP_RESTORE and
+         tonumber(redis.call('HGET', ghk, 'lastSeq')) == seq then
+        for skipped = seq + 1, nextSeq - 1 do
+          redis.call('HSET', ghk, 'skip:' .. tostring(skipped), '1')
+        end
+        nextSeq = seq + 1
+        returning = false
+      end
       if not returning and not retainedSlot then
         local active = tonumber(redis.call('HGET', ghk, 'active')) or 0
         if active > 0 then redis.call('HSET', ghk, 'active', tostring(active - 1)) end
@@ -3449,7 +3461,7 @@ redis.register_function('glidemq_deferActive', function(keys, args)
           redis.call('HSET', ghk, 'nextSeq', tostring(seq))
         end
       elseif returning then
-        -- nextSeq moved on meanwhile, so the claim cannot be undone. The job keeps its
+        -- A successor was claimed meanwhile (it may be handed back too), so the claim cannot be undone. The job keeps its
         -- slot, and the marker lets a removal or revoke free it.
         redis.call('HSET', jobKey, 'retainedSlot', '1')
       end

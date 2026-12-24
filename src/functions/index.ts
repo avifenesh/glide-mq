@@ -143,7 +143,9 @@ export const LIBRARY_NAME = 'glidemq';
 //   claim; deferActive marks a slot it cannot undo. Outside a chain call, a parked job over the token bucket
 //   capacity is promoted so that its own claim fails and reports it for the DLQ copy.
 // Version 141: promoteRateLimited promotes a job over the token bucket capacity too, so its own claim reports it.
-export const LIBRARY_VERSION = '141';
+// Version 142: activation records lastSeq in the group hash, so deferActive can undo a claim after another job's
+//   ordering gate consumed the skip markers behind it.
+export const LIBRARY_VERSION = '142';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';

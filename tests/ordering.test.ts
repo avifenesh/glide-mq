@@ -1029,7 +1029,11 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
 
   // A (seq 1) is claimed by a chain call and handed back while C (seq 3) is parked behind the
   // skip marker of a removed job (seq 2).
-  async function handBackBeforeSkip(q: InstanceType<typeof Queue>, k: ReturnType<typeof buildKeys>) {
+  async function handBackBeforeSkip(
+    q: InstanceType<typeof Queue>,
+    k: ReturnType<typeof buildKeys>,
+    beforeHandBack?: () => Promise<void>,
+  ) {
     await client.xgroupCreate(k.stream, fns.CONSUMER_GROUP, '0', { mkStream: true });
     const a = await q.add('A', {}, { ordering, delay: 60_000 });
     const gap = await q.add('gap', {}, { ordering, delay: 60_000 });
@@ -1051,6 +1055,7 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       'c',
     );
     expect(chain.nextJobId).toBe(a!.id);
+    await beforeHandBack?.();
     await fns.deferActive(client, k, a!.id, chain.nextEntryId!, group, undefined, {
       pausedRestore: true,
       undoGroupClaim: true,
@@ -1072,6 +1077,38 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
         await fns.completeJob(client, k, id, entryId, 'null', Date.now(), fns.CONSUMER_GROUP);
       }
       expect(started).toEqual([a.id, c.id]);
+    } finally {
+      await q.close();
+      await flushQueue(client, Q);
+    }
+  }, 15000);
+
+  it('keeps a handed-back job first when another gate consumed the skip markers behind it', async () => {
+    const Q = 'test-order-handback-gate-' + Date.now();
+    const k = buildKeys(Q);
+    const q = new Queue(Q, { connection: CONNECTION });
+    try {
+      let dId = '';
+      // D (seq 4) reaches the gate before C is claimed, as a list job does.
+      const { a, c } = await handBackBeforeSkip(q, k, async () => {
+        const d = await q.add('D', {}, { ordering, delay: 60_000 });
+        dId = d!.id;
+        await client.hset(k.job(dId), { state: 'waiting' });
+        expect(await fns.moveToActive(client, k, dId, Date.now(), k.stream, '', fns.CONSUMER_GROUP)).toBe(
+          'GROUP_ORDERED',
+        );
+        expect(String(await client.hget(k.group('g'), 'nextSeq'))).toBe('3');
+      });
+      expect(String(await client.hget(k.group('g'), 'nextSeq'))).toBe('1');
+      expect(String(await client.hget(k.group('g'), 'active'))).toBe('0');
+      const started: string[] = [];
+      while (started.length < 3) {
+        const { id, entryId, result } = await claimNext(k);
+        if (typeof result !== 'object') continue;
+        started.push(id);
+        await fns.completeJob(client, k, id, entryId, 'null', Date.now(), fns.CONSUMER_GROUP);
+      }
+      expect(started).toEqual([a.id, c.id, dId]);
     } finally {
       await q.close();
       await flushQueue(client, Q);
