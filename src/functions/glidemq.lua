@@ -3556,13 +3556,27 @@ redis.register_function('glidemq_deferActive', function(keys, args)
     return 0
   end
   local exists = redis.call('EXISTS', jobKey)
+  -- A list claim handed back before activation may be late: the stalled sweep returned the
+  -- job meanwhile. Leave it alone when another worker started, finished or parked it, or
+  -- when it is still in its list. Workers older than the undoGroupClaim arg do not say
+  -- whether they activated the job.
+  if exists == 1 and entryId == '' and pausedRestore == '1' and args[6] == '0' then
+    local vals = redis.call('HMGET', jobKey, 'state', 'lifo', 'priority')
+    if vals[1] == 'group-waiting' or not isActivatableState(vals[1]) then return 0 end
+    if redis.call('SISMEMBER', listActiveIdsKey(listActiveKey), jobId) == 0 then
+      local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
+      local listKey = vals[2] == '1' and 'lifo' or ((tonumber(vals[3]) or 0) > 0 and 'priority')
+      if listKey and redis.call('LPOS', prefix .. listKey, jobId) then return 0 end
+    end
+  end
   if entryId ~= '' then redis.call('XACK', streamKey, group, entryId) end
   if entryId ~= '' and broadcastMode ~= '1' then redis.call('XDEL', streamKey, entryId) end
   -- List-sourced jobs (entryId='') were counted in list-active; DECR to stay balanced.
   if entryId == '' then
     decrListActive(listActiveKey, jobId)
     redis.call('SREM', string.sub(jobKey, 1, #jobKey - #('job:' .. jobId)) .. 'list-active-ids', jobId)
-    redis.call('HDEL', jobKey, 'claimSeen')
+    if exists == 1 then redis.call('HDEL', jobKey, 'claimSeen') end
+    if listActiveKey ~= '' then raiseListActive(listActiveKey, 0) end
   end
   if exists == 0 then
     return 0

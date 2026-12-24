@@ -24,7 +24,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - An ordered job that fails for stalling before any worker activated it no longer blocks its group forever. This happens when workers die between reading the job and starting it more than `maxStalledCount` times. It also no longer frees a group slot that another job holds. Server function library version 145.
 - A parked job no longer waits for a returning job (for example one that a group rate limit requeued) to finish when more than 128 skipped jobs lie between them. The scheduler keeps advancing past the skipped jobs. Server function library version 146.
 - A parked job in a rate-limited group no longer waits for a retried or resumed job to finish after the rate window has reopened. It starts in the next window when the group has a free slot, or when it is a retried or resumed job that still holds one. Server function library versions 147 and 150.
-- A priority or LIFO job is no longer lost when its worker dies after taking it from the list and before starting it. The stalled sweep returns it to its list after one lock duration. The self-repair of the `list-active` counter now also corrects a counter that is too low. Server function library versions 148 and 149.
+- A priority or LIFO job is no longer lost when its worker dies after taking it from the list and before starting it. The stalled sweep returns it to its list after one lock duration. The self-repair of the `list-active` counter now also corrects a counter that is too low. A slow worker that comes back after that cannot make the job run twice. Server function library versions 148, 149 and 151.
 
 ### Security
 

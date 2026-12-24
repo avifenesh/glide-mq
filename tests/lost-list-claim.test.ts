@@ -141,6 +141,78 @@ describeEachMode('List job claimed by a worker that died before activating it', 
       });
     });
 
+    // A closing or paused worker hands the claim back without trying to start the job.
+    const handBack = (k: ReturnType<typeof buildKeys>, id: string) =>
+      fns.deferActive(client, k, id, '', fns.CONSUMER_GROUP, undefined, { pausedRestore: true });
+    const state = async (k: ReturnType<typeof buildKeys>, id: string) => String(await client.hget(k.job(id), 'state'));
+
+    it('hands back nothing while the second worker runs the job', async () => {
+      await withQueue('late-close-active', async (q, k) => {
+        const job = await loseClaim(q, k);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+        await activate(k, job.id);
+        await handBack(k, job.id);
+        expect(await state(k, job.id)).toBe('active');
+        expect(await listActive(k)).toBe(1);
+        expect(await claims(k)).toEqual([job.id]);
+        expect(await fns.popLists(client, k, 1)).toEqual([]);
+      });
+    });
+
+    it('hands back nothing when the second worker finished the job', async () => {
+      await withQueue('late-close-done', async (q, k) => {
+        const job = await loseClaim(q, k);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+        await activate(k, job.id);
+        await fns.completeJob(client, k, job.id, '', 'null', Date.now(), fns.CONSUMER_GROUP);
+        await handBack(k, job.id);
+        expect(await state(k, job.id)).toBe('completed');
+        expect(await listActive(k)).toBe(0);
+        expect(await fns.popLists(client, k, 1)).toEqual([]);
+      });
+    });
+
+    it.each([
+      ['back in its list', false],
+      ['removed', true],
+    ])('keeps the reservation of another job when its own job is %s', async (name, removed) => {
+      await withQueue('late-close-' + (removed ? 'gone' : 'listed'), async (q, k) => {
+        const job = await loseClaim(q, k);
+        const other = await q.add('other', {}, { lifo: true });
+        expect(await fns.popLists(client, k, 1)).toEqual([other!.id]);
+        await activate(k, other!.id);
+        if (removed) await job.remove();
+        await handBack(k, job.id);
+        expect(await listActive(k)).toBe(1);
+        expect(await claims(k)).toEqual([other!.id]);
+        expect(await fns.popLists(client, k, 5)).toEqual(removed ? [] : [job.id]);
+      });
+    });
+
+    it('hands back nothing while the job is parked behind its group', async () => {
+      await withQueue('late-close-parked', async (q, k) => {
+        const job = await loseClaim(q, k);
+        expect(await fns.popLists(client, k, 1)).toEqual([job.id]);
+        await client.hset(k.job(job.id), { state: 'group-waiting' });
+        await client.srem(k.listActiveIds, [job.id]);
+        await client.set(k.listActive, '0');
+        await handBack(k, job.id);
+        expect(await state(k, job.id)).toBe('group-waiting');
+        expect(await fns.popLists(client, k, 1)).toEqual([]);
+      });
+    });
+
+    it('still returns a claim that was popped without a reservation', async () => {
+      await withQueue('late-close-legacy', async (q, k) => {
+        const job = await q.add('job', {}, { lifo: true });
+        expect(String(await client.rpop(k.lifo))).toBe(job!.id);
+        await client.incrBy(k.listActive, 1);
+        await handBack(k, job!.id);
+        expect(await listActive(k)).toBe(0);
+        expect(await fns.popLists(client, k, 5)).toEqual([job!.id]);
+      });
+    });
+
     it('does not take the counter below zero when the job is gone', async () => {
       await withQueue('late-gone', async (q, k) => {
         const job = await loseClaim(q, k);

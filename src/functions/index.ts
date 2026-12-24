@@ -161,7 +161,8 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 149: moveToActive and healListActive raise a list-active counter that is lower than list-active-ids, so a
 //   late worker cannot release a list claim that the stalled sweep already returned; claimSeen is cleared on reclaim.
 // Version 150: the wake of version 147 also registers a full group whose parked head is a returning job.
-export const LIBRARY_VERSION = '150';
+// Version 151: glidemq_deferActive ignores a late hand-back of a list claim that the stalled sweep already returned.
+export const LIBRARY_VERSION = '151';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
