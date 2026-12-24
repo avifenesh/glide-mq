@@ -382,7 +382,9 @@ local function closeOrderingHole(jobKey, jobId, now)
   end
 end
 
-local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keepSlot)
+-- keepSkips looks past skip markers without consuming them. The promoted job's
+-- own ordering gate consumes them.
+local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keepSlot, keepSkips)
   local gk = hintGroupKey
   if not gk or gk == '' then
     gk = redis.call('HGET', jobKey, 'groupKey')
@@ -454,7 +456,12 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
       else
         local headCost = tonumber(redis.call('HGET', headJobKey, 'cost')) or 1000
         -- DLQ guard: cost > capacity - remove, fail, check next
-        if headCost > tbCap then
+        if headCost > tbCap and not activationFailures then
+          -- Only a chain call can report a job it fails here, for the DLQ copy.
+          -- Promote the job instead: its own claim fails and reports it.
+          tbOk = true
+          break
+        elseif headCost > tbCap then
           local metricsKey = prefix .. 'metrics:failed'
           local processedOn = tonumber(redis.call('HGET', headJobKey, 'processedOn')) or ts
           redis.call('ZREM', waitListKey, headJobId)
@@ -469,6 +476,8 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
           emitEvent(prefix .. 'events', 'failed', headJobId, {'failedReason', 'cost exceeds token bucket capacity'})
           recordMetrics(metricsKey, ts, ts - processedOn)
           closeOrderingHole(headJobKey, headJobId, ts)
+          -- The keepSkips look-ahead below reads the markers from g.
+          g['skip:' .. (redis.call('HGET', headJobKey, 'orderingSeq') or '')] = '1'
         elseif tbTokensCur < headCost then
           -- Not enough tokens: register delay and skip promotion
           local tbRateVal = tonumber(g.tbRefillRate) or 0
@@ -502,7 +511,9 @@ local function releaseGroupSlotAndPromote(jobKey, jobId, now, hintGroupKey, keep
     available = math.min(available, rateRemaining)
   end
   local streamKey = prefix .. 'stream'
-  if nextSeq > 0 then
+  if nextSeq > 0 and keepSkips then
+    while g['skip:' .. tostring(nextSeq)] do nextSeq = nextSeq + 1 end
+  elseif nextSeq > 0 then
     local advanced = advancePastSkips(groupHashKey, nextSeq)
     if advanced > nextSeq then
       redis.call('HSET', groupHashKey, 'nextSeq', tostring(advanced))
@@ -548,11 +559,11 @@ end
 
 -- Promote parked jobs without releasing a slot, unless a group rate-limit
 -- pause is still active.
-local function promoteParked(jobKey, jobId, now, gk)
+local function promoteParked(jobKey, jobId, now, gk, keepSkips)
   local prefix = string.sub(jobKey, 1, #jobKey - #('job:' .. jobId))
   local resumeAt = tonumber(redis.call('ZSCORE', prefix .. 'ratelimited', gk)) or 0
   if resumeAt > now then return end
-  releaseGroupSlotAndPromote(jobKey, jobId, now, gk, true)
+  releaseGroupSlotAndPromote(jobKey, jobId, now, gk, true, keepSkips)
 end
 
 -- Wake a successor after closing a non-running ordering hole. The release
@@ -580,7 +591,9 @@ end
 -- Activating jobId moved nextSeq forward, so a successor parked by the ordering gate
 -- may now be eligible. Promote it here: this job can hold its slot indefinitely
 -- (suspend, waiting-children), so its release is not a timely wake-up. Call it after
--- the activation has updated active and nextSeq.
+-- the activation has updated active and nextSeq. Skip markers stay in place: a worker
+-- that is pausing or closing hands jobId back, and deferActive can only rewind nextSeq
+-- while it still directly follows jobId.
 local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListKey, nextSeq, active, maxConc)
   if maxConc > 0 and active >= maxConc then return end
   local head = redis.call('ZRANGE', waitListKey, 0, 0, 'WITHSCORES')
@@ -590,7 +603,7 @@ local function promoteSuccessorAfterActivation(jobKey, jobId, now, gk, waitListK
      redis.call('HEXISTS', prefix .. 'group:' .. gk, 'skip:' .. tostring(nextSeq)) == 0 then
     return
   end
-  promoteParked(jobKey, jobId, now, gk)
+  promoteParked(jobKey, jobId, now, gk, true)
 end
 
 -- Extract the queue's hash tag from a queue prefix. The configured prefix may
@@ -3260,6 +3273,8 @@ local function moveToActiveClaim(keys, args)
           'finishedOn', timestampStr)
         advanceRepeatAfterComplete(jobKey, prefix, ts)
         emitEvent(prefix .. 'events', 'failed', jobId, {'failedReason', 'cost exceeds token bucket capacity'})
+        local processedOn = tonumber(redis.call('HGET', jobKey, 'processedOn')) or ts
+        recordMetrics(prefix .. 'metrics:failed', ts, ts - processedOn)
         closeOrderingHoleAndPromote(jobKey, jobId, ts)
         return 'ERR:COST_EXCEEDS_CAPACITY'
       end
@@ -3456,6 +3471,10 @@ redis.register_function('glidemq_deferActive', function(keys, args)
         if seq > 0 and nextSeq == seq + 1 then
           redis.call('HSET', ghk, 'nextSeq', tostring(seq))
         end
+      elseif returning then
+        -- nextSeq moved on meanwhile, so the claim cannot be undone. The job keeps its
+        -- slot, and the marker lets a removal or revoke free it.
+        redis.call('HSET', jobKey, 'retainedSlot', '1')
       end
       local tbCap = tonumber(redis.call('HGET', ghk, 'tbCapacity')) or 0
       if tbCap > 0 then

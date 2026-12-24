@@ -17,6 +17,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.0.0/).
 - Ordered jobs no longer stay parked in an idle group after more than 128 consecutive debounce replacements. An activation that parks behind the ordering gate now promotes an already eligible parked job, and a skip-marker advance that reaches its 128-step cap is continued by the scheduler. Server function library version 137. (#356)
 - A job parked behind an ordering predecessor now starts as soon as that predecessor starts, when the group has free concurrency. Before, it waited for the predecessor to finish, and stayed parked while the predecessor was suspended or waiting for children. Server function library version 138.
 - Removing an ordered job that already ran no longer leaves a permanent `skip:<seq>` field in its group hash, which is read in full on every activation. Server function library version 139.
+- A job that a pausing or closing worker hands back no longer leaks its group slot when it is removed after a successor has started. The successor wake above does not move a parked successor ahead of a handed-back job. When a wake or a slot release reaches a parked job that no longer fits the token bucket, the job is now failed by its own claim and gets its DLQ copy; the scheduler sweep still fails such a job without one. Server function library version 140.
 
 ### Security
 

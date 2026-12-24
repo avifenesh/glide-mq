@@ -1005,3 +1005,186 @@ describeEachMode('Per-key ordering', (CONNECTION) => {
     }
   }, 15000);
 });
+
+// A worker that claims a job while it pauses or closes hands the job back (deferActive with
+// undoGroupClaim). Waking a parked successor at the claim must not change what that undo restores.
+describeEachMode('Ordered activation wakes a successor without side effects', (CONNECTION) => {
+  const fns = require('../dist/functions/index') as typeof import('../src/functions/index');
+  const ordering = { key: 'g', concurrency: 2 };
+  let client: any;
+
+  beforeAll(async () => {
+    client = await createCleanupClient(CONNECTION);
+  });
+
+  afterAll(() => client.close());
+
+  async function claimNext(k: ReturnType<typeof buildKeys>): Promise<{ id: string; entryId: string; result: any }> {
+    const entries = await client.xreadgroup(fns.CONSUMER_GROUP, 'c', { [k.stream]: '>' }, { count: 1 });
+    const [entryId, fields] = Object.entries(entries[0].value)[0] as [string, [any, any][]];
+    const id = String(fields.find(([field]) => String(field) === 'jobId')![1]);
+    const result = await fns.moveToActive(client, k, id, Date.now(), k.stream, entryId, fns.CONSUMER_GROUP);
+    return { id, entryId, result };
+  }
+
+  // A (seq 1) is claimed by a chain call and handed back while C (seq 3) is parked behind the
+  // skip marker of a removed job (seq 2).
+  async function handBackBeforeSkip(q: InstanceType<typeof Queue>, k: ReturnType<typeof buildKeys>) {
+    await client.xgroupCreate(k.stream, fns.CONSUMER_GROUP, '0', { mkStream: true });
+    const a = await q.add('A', {}, { ordering, delay: 60_000 });
+    const gap = await q.add('gap', {}, { ordering, delay: 60_000 });
+    const c = await q.add('C', {}, { ordering });
+    expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+    await gap!.remove();
+    await q.add('trigger', {});
+    const trigger = await claimNext(k);
+    await a!.promote();
+    const group = fns.CONSUMER_GROUP;
+    const chain = await fns.completeAndFetchNext(
+      client,
+      k,
+      trigger.id,
+      trigger.entryId,
+      'null',
+      Date.now(),
+      group,
+      'c',
+    );
+    expect(chain.nextJobId).toBe(a!.id);
+    await fns.deferActive(client, k, a!.id, chain.nextEntryId!, group, undefined, {
+      pausedRestore: true,
+      undoGroupClaim: true,
+    });
+    return { a: a!, c: c! };
+  }
+
+  it('keeps a handed-back job ahead of the successor its claim woke', async () => {
+    const Q = 'test-order-handback-' + Date.now();
+    const k = buildKeys(Q);
+    const q = new Queue(Q, { connection: CONNECTION });
+    try {
+      const { a, c } = await handBackBeforeSkip(q, k);
+      const started: string[] = [];
+      while (started.length < 2) {
+        const { id, entryId, result } = await claimNext(k);
+        if (typeof result !== 'object') continue;
+        started.push(id);
+        await fns.completeJob(client, k, id, entryId, 'null', Date.now(), fns.CONSUMER_GROUP);
+      }
+      expect(started).toEqual([a.id, c.id]);
+    } finally {
+      await q.close();
+      await flushQueue(client, Q);
+    }
+  }, 15000);
+
+  it('frees the group slot when a handed-back job behind nextSeq is removed', async () => {
+    const Q = 'test-order-handback-slot-' + Date.now();
+    const k = buildKeys(Q);
+    const q = new Queue(Q, { connection: CONNECTION });
+    try {
+      await client.xgroupCreate(k.stream, fns.CONSUMER_GROUP, '0', { mkStream: true });
+      const a = await q.add('A', {}, { ordering });
+      await q.add('B', {}, { ordering });
+      const claimA = await claimNext(k);
+      // B starts beside A, so the hand-back of A can no longer rewind nextSeq.
+      const claimB = await claimNext(k);
+      await fns.deferActive(client, k, claimA.id, claimA.entryId, fns.CONSUMER_GROUP, undefined, {
+        pausedRestore: true,
+        undoGroupClaim: true,
+      });
+      await a!.remove();
+      await fns.completeJob(client, k, claimB.id, claimB.entryId, 'null', Date.now(), fns.CONSUMER_GROUP);
+      expect(String(await client.hget(k.group('g'), 'active'))).toBe('0');
+    } finally {
+      await q.close();
+      await flushQueue(client, Q);
+    }
+  }, 15000);
+
+  const bucket = (capacity: number) => ({ key: 'g', concurrency: 3, tokenBucket: { capacity, refillRate: 1000 } });
+
+  it.each([false, true])(
+    'copies a parked successor that no longer fits the token bucket to the DLQ (another job parks: %s)',
+    async (laterJob) => {
+      const Q = `test-order-wake-dlq-${laterJob}-${Date.now()}`;
+      const DLQ = `${Q}-dlq`;
+      const k = buildKeys(Q);
+      const q = new Queue(Q, { connection: CONNECTION });
+      const dlq = new Queue(DLQ, { connection: CONNECTION });
+      const stateOf = async (id: string) => String(await client.hget(k.job(id), 'state'));
+      let worker: InstanceType<typeof Worker> | undefined;
+      try {
+        const a = await q.add('A', {}, { ordering: bucket(100), cost: 1, delay: 60_000 });
+        const b = await q.add('B', {}, { ordering: bucket(100), cost: 50 });
+        worker = new Worker(
+          Q,
+          async (job: any) => {
+            // A job that parks while A runs wakes the group too.
+            if (job.name === 'A' && laterJob) {
+              await q.add('D', {}, { ordering: bucket(10), cost: 1 });
+              await waitFor(async () => (await stateOf(b!.id)) === 'failed', 3000, 25);
+            }
+          },
+          { connection: CONNECTION, concurrency: 2, blockTimeout: 100, deadLetterQueue: { name: DLQ } },
+        );
+        worker.on('error', () => {});
+        await waitFor(async () => (await stateOf(b!.id)) === 'group-waiting', 5000, 25);
+        // A smaller bucket makes the parked B unrunnable.
+        await q.add('later', {}, { ordering: bucket(10), cost: 1, delay: 60_000 });
+        await a!.promote();
+        await waitFor(async () => (await stateOf(b!.id)) === 'failed', 5000, 25);
+        await waitFor(async () => (await dlq.getJobCounts()).waiting === 1, 3000, 25);
+      } finally {
+        await worker?.close(true);
+        await q.close();
+        await dlq.close();
+        await flushQueue(client, Q);
+        await flushQueue(client, DLQ);
+      }
+    },
+    15000,
+  );
+
+  it.each([false, true])(
+    'wakes a job parked behind one that no longer fits the token bucket (predecessor claimed by a chain call: %s)',
+    async (viaChain) => {
+      const Q = `test-order-wake-behind-${viaChain}-${Date.now()}`;
+      const k = buildKeys(Q);
+      const q = new Queue(Q, { connection: CONNECTION });
+      const group = fns.CONSUMER_GROUP;
+      try {
+        await client.xgroupCreate(k.stream, group, '0', { mkStream: true });
+        const a = await q.add('A', {}, { ordering: bucket(100), cost: 1, delay: 60_000 });
+        const b = await q.add('B', {}, { ordering: bucket(100), cost: 50 });
+        const c = await q.add('C', {}, { ordering: bucket(10), cost: 1 });
+        expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+        expect((await claimNext(k)).result).toBe('GROUP_ORDERED');
+        if (viaChain) {
+          await q.add('trigger', {});
+          const t = await claimNext(k);
+          await a!.promote();
+          const chain = await fns.completeAndFetchNext(client, k, t.id, t.entryId, 'null', Date.now(), group, 'c');
+          expect(chain.nextJobId).toBe(a!.id);
+          expect(chain.failedActivations.map((f) => f.jobId)).toEqual([b!.id]);
+        } else {
+          await a!.promote();
+          const claimA = await claimNext(k);
+          await fns.suspendJob(client, k, claimA.id, claimA.entryId, group, Date.now());
+          expect(await claimNext(k)).toMatchObject({ id: b!.id, result: 'ERR:COST_EXCEEDS_CAPACITY' });
+        }
+        const failures = (await q.getMetrics('failed')).data;
+        expect(failures.reduce((sum, point) => sum + point.count, 0)).toBe(1);
+        let claimC = await claimNext(k);
+        // C reached the stream with B and parked at the gate before B failed.
+        if (claimC.result === 'GROUP_ORDERED') claimC = await claimNext(k);
+        expect(claimC.id).toBe(c!.id);
+        expect(claimC.result).toMatchObject({ name: 'C' });
+      } finally {
+        await q.close();
+        await flushQueue(client, Q);
+      }
+    },
+    15000,
+  );
+});
