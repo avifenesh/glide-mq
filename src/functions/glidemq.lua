@@ -366,9 +366,11 @@ local function groupHashKey(prefix, groupKey)
   return key
 end
 
--- An ordered job keeps its group slot while it waits for its next run.
+-- An active ordered job keeps its group slot while it waits for its next run. A stalled
+-- claim that was never activated has no slot. Call it before the state changes.
 local function retainOrderedSlot(jobKey)
-  if (tonumber(redis.call('HGET', jobKey, 'orderingSeq')) or 0) > 0 then
+  local vals = redis.call('HMGET', jobKey, 'state', 'orderingSeq')
+  if vals[1] == 'active' and (tonumber(vals[2]) or 0) > 0 then
     redis.call('HSET', jobKey, 'retainedSlot', '1')
   end
 end
@@ -2413,9 +2415,9 @@ redis.register_function('glidemq_reclaimStalled', function(keys, args)
         if entryId ~= '' then redis.call('XACK', streamKey, group, entryId) end
         if entryId ~= '' then redis.call('XDEL', streamKey, entryId) end
         local jobName = redis.call('HGET', jobKey, 'name') or ''
+        retainOrderedSlot(jobKey)
         redis.call('HSET', jobKey, 'state', 'waiting')
         redis.call('HDEL', jobKey, 'processedOn', 'lastActive')
-        retainOrderedSlot(jobKey)
         xaddJob(streamKey, jobId, jobName)
       end
       count = count + 1
@@ -2568,9 +2570,9 @@ redis.register_function('glidemq_reclaimStalledListJobs', function(keys, args)
           stalledIds[#stalledIds + 1] = jobId
           local isLifo = vals[2] == '1'
           local pri = tonumber(vals[3]) or 0
+          retainOrderedSlot(jk)
           redis.call('HSET', jk, 'state', 'waiting')
           redis.call('HDEL', jk, 'processedOn', 'lastActive')
-          retainOrderedSlot(jk)
           if isLifo then
             redis.call('RPUSH', prefix .. 'lifo', jobId)
           elseif pri > 0 then

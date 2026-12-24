@@ -1287,7 +1287,7 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
   }
 
   // Positions in the claim order A, B, C. A removed job sits between each two of them.
-  it.each([[[1, 0]], [[0, 1]], [[0, 2, 1]], [[1, 0, 2]], [[1, 2, 0]], [[2, 0, 1]], [[2, 1, 0]]])(
+  it.each([[[1, 0]], [[0, 1]], [[0, 1, 2]], [[0, 2, 1]], [[1, 0, 2]], [[1, 2, 0]], [[2, 0, 1]], [[2, 1, 0]]])(
     'runs claims handed back in the order %j in their original order',
     async (handBackOrder) => {
       await withQueue(`handback-${handBackOrder.join('')}`, async (q, k) => {
@@ -1380,6 +1380,18 @@ describeEachMode('Ordered activation wakes a successor without side effects', (C
       expect((await groupFields(k)).active).toBe('1');
       await a!.remove();
       expect((await groupFields(k)).active).toBe('0');
+    });
+  });
+
+  // A worker can die between taking a job and activating it. Such a job never had a slot.
+  it('a stalled job that was never activated takes its turn and a slot', async () => {
+    await withQueue('stalled-unactivated', async (q, k) => {
+      const a = await q.add('A', {}, { ordering });
+      const b = await q.add('B', {}, { ordering });
+      await client.xreadgroup(fns.CONSUMER_GROUP, 'dead', { [k.stream]: '>' });
+      await fns.reclaimStalled(client, k, 'scheduler', 0, 5, Date.now());
+      expect(await startOrder(k, 2)).toEqual([a!.id, b!.id]);
+      expect(await groupFields(k)).toMatchObject({ active: '0', nextSeq: '3' });
     });
   });
 });

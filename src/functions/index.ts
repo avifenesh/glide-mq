@@ -148,7 +148,9 @@ export const LIBRARY_NAME = 'glidemq';
 // Version 143: deferActive always undoes a claim: it writes skip markers for the sequences passed since and rewinds
 //   nextSeq, so several handed-back jobs of a group keep their order. A job that holds a slot (retainedSlot) passes
 //   the ordering gate, and a stalled ordered job keeps that mark. lastSeq is no longer written.
-export const LIBRARY_VERSION = '143';
+// Version 144: the stalled sweep sets retainedSlot only for a job that was active. A claim that was read but never
+//   activated has no slot and takes its turn as a new job.
+export const LIBRARY_VERSION = '144';
 
 // Consumer group name used by workers
 export const CONSUMER_GROUP = 'workers';
